@@ -48,7 +48,7 @@ export class Glass {
     c.assign(TSL.mix(c, u.glow, horizon.mul(0.8)));
 
     // The aurora's band at night, green low and cyan above.
-    const band = TSL.exp(up.sub(0.45).div(0.2).pow(2).negate()).mul(u.night);
+    const band = TSL.exp(up.sub(0.45).div(0.2).pow(2).negate()).mul(u.night).mul(u.aurora);
     const sway = TSL.sin(r.x.mul(5).add(u.time.mul(0.2))).mul(0.5).add(0.5);
     c.addAssign(TSL.mix(u.green, u.cyan, sway).mul(band).mul(0.9));
 
@@ -78,13 +78,14 @@ export class Glass {
     u.ground.value.copy(mix("ground"));
     u.water.value.copy(mix("water"));
     u.night.value = n;
+    u.aurora.value = f.aurora;
     u.time.value = f.elapsed;
     // Bright enough to bloom, not so bright one glint floods the picture.
     u.sunPeak.value = 2.2 - 1.5 * n;
     u.accent.value.copy(f.accent);
     u.accentLean.value = f.accentLean;
-    u.green.value.set(AURORA.green[1]).lerp(f.accent, f.accentLean);
-    u.cyan.value.set(AURORA.cyan[1]).lerp(f.accent, f.accentLean);
+    u.green.value.set(AURORA.green[1]).lerp(f.accent, f.auroraLean);
+    u.cyan.value.set(AURORA.cyan[1]).lerp(f.accent, f.auroraLean);
   }
 }
 
@@ -106,6 +107,7 @@ function uniforms(three: Three) {
     accent: colour(),
     accentLean: TSL.uniform(0.25),
     night: TSL.uniform(0),
+    aurora: TSL.uniform(1),
     time: TSL.uniform(0),
     sunPeak: TSL.uniform(2.2),
     sunDirection: TSL.uniform(sun),

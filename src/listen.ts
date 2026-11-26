@@ -61,8 +61,12 @@ export class Listener {
   #bins = Float32Array.from({ length: WIDTH }, (_, i) => binAt(i / (WIDTH - 1)));
   #lifts = Float32Array.from({ length: WIDTH }, (_, i) => liftAt(i / (WIDTH - 1)));
 
-  /** Takes in the newest log row, or null with no spectrum, and moves the rest on by `dt`. */
-  update(log: ArrayLike<number> | null, playing: boolean, dt: number, elapsed: number): void {
+  /**
+   * Takes in the newest log row, or null with no spectrum, and moves the
+   * rest on by `dt`. `response` scales what the music does to the row, 1 as
+   * the scene was made: under it the ribbons and bubbles answer less.
+   */
+  update(log: ArrayLike<number> | null, playing: boolean, dt: number, elapsed: number, response = 1): void {
     const listening = log !== null && playing;
     this.rest += ((listening ? 0 : 1) - this.rest) * Math.min(dt / REST_EASE * 3, 1);
 
@@ -88,7 +92,7 @@ export class Listener {
       const left = this.#heard[Math.max(i - 1, 0)];
       const right = this.#heard[Math.min(i + 1, WIDTH - 1)];
       const soft = (left + 2 * this.#heard[i] + right) / 4;
-      const music = Math.min(Math.max((soft - FLOOR) / span, 0), 1);
+      const music = Math.min(Math.max(((soft - FLOOR) / span) * response, 0), 1);
       this.row[i] = music + (restingAt(i / (WIDTH - 1), elapsed) - music) * this.rest;
 
       this.#slow[i] += (music - this.#slow[i]) * Math.min(dt * SLOW, 1);

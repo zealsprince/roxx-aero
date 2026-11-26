@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "./assert.ts";
-import { manifest } from "../src/aero.ts";
+import { BUBBLES, manifest, responseAt } from "../src/aero.ts";
 import { pluginJson } from "../vendor/rox-three/tools/manifest.ts";
 
 Deno.test("Aero asks for the spectrum and the palette, and nothing it doesn't use", () => {
@@ -20,4 +20,21 @@ Deno.test("the five signals: three bands, a level and a beat on the low band", (
     (json.capabilities as { renderer: { signals: { kind: string; low?: number }[] } }).renderer.signals;
   assertEquals(signals.map((s) => s.kind), ["band", "band", "band", "level", "beat"]);
   assertEquals(signals[4].low, 30);
+});
+
+Deno.test("Aero follows its pane and declares four settings rox takes", () => {
+  const json = pluginJson({ id: "roxr-aero", version: "0.1.0", author: "zealsprince", manifest });
+  const renderer = (json.capabilities as { renderer: Record<string, unknown> }).renderer;
+  const settings = renderer.settings as { key: string; title: string; apply: string }[];
+
+  assertEquals(renderer.resizes, true);
+  assertEquals(settings.map((s) => s.key), ["time", "bubbles", "lively", "aurora"]);
+  assertEquals(settings.map((s) => s.title), ["Time of Day", "Bubbles", "Calm to Lively", "Aurora"]);
+  assert(settings.every((s) => s.apply === "line"), "every one eases in on a line, none restarts it");
+});
+
+Deno.test("Calm to Lively at its default is the scene as it was made", () => {
+  assertEquals(responseAt(50), 1);
+  assert(responseAt(0) < 0.5 && responseAt(100) > 1.5, `${responseAt(0)} ${responseAt(100)}`);
+  assertEquals(BUBBLES.some, 1);
 });

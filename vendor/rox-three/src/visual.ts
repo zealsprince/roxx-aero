@@ -4,6 +4,10 @@
 
 import type * as THREE from "three/webgpu";
 
+import type { Setting, SettingValue } from "./settings.ts";
+
+export type { Setting, SettingsOf, SettingValue } from "./settings.ts";
+
 /** The `three/webgpu` module: every class three has, plus `three.TSL`. */
 export type Three = typeof THREE;
 
@@ -66,8 +70,11 @@ export interface Pointer {
   readonly down: boolean;
 }
 
+/** The values a visual's settings hold when nothing narrower is known. */
+export type Settings = Readonly<Record<string, SettingValue>>;
+
 /** The music and its surroundings, updated in place before each frame. */
-export interface Rox {
+export interface Rox<S = Settings> {
   /** The lowest band, 0 to 1. Eased so a frame never pops, and spread over its own recent range so a loud master still moves. */
   readonly bass: number;
   /** The middle band, 0 to 1, eased and spread the same way. */
@@ -97,9 +104,15 @@ export interface Rox {
   readonly spectrum: RoxSpectrum | null;
   /** The pointer over the picture, or null when it's elsewhere. */
   readonly pointer: Pointer | null;
-  /** The picture's size in pixels. */
+  /** The picture's size in pixels. It changes when rox resizes the target: read it every frame, or in `resize`. */
   readonly width: number;
   readonly height: number;
+  /**
+   * Every setting the manifest declares, with the value the user picked on
+   * this render target or its default. The same object all along, changed
+   * in place when the user moves one.
+   */
+  readonly settings: S;
   /** Seconds since the last frame. */
   readonly dt: number;
   /** Frames drawn so far. */
@@ -119,7 +132,7 @@ export interface Bloom {
 }
 
 /** What a visual hands back: the host draws `scene` through `camera` every frame. */
-export interface VisualScene {
+export interface VisualScene<S = Settings> {
   scene: THREE.Scene;
   camera: THREE.Camera;
   /** Called before each frame with the seconds since the last. */
@@ -130,16 +143,29 @@ export interface VisualScene {
   toneMapping?: THREE.ToneMapping;
   /** The exposure the tone mapping uses, 1 when left out. */
   exposure?: number;
+  /**
+   * Called after the picture changes size, before the next `update`, with
+   * `rox.width` and `rox.height` already the new size. The host has resized
+   * the renderer and set the camera's aspect: this is for anything the
+   * visual sized itself, like a render target of its own.
+   */
+  resize?(rox: Rox<S>): void;
+  /**
+   * Called before the next `update` when the user changed settings, with the
+   * keys that changed. `rox.settings` holds the new values already, so a
+   * visual that reads them every frame needs no hook.
+   */
+  settings?(rox: Rox<S>, changed: readonly (keyof S & string)[]): void;
 }
 
 /** A visual: build the scene once from `three` and `rox`, then animate it in `update`. */
-export type Visual = (three: Three, rox: Rox) => VisualScene | Promise<VisualScene>;
+export type Visual<S = Settings> = (three: Three, rox: Rox<S>) => VisualScene<S> | Promise<VisualScene<S>>;
 
 /** What a visual's package asks rox for, read by `deno task package`. */
 export interface Manifest {
   /** What the Add Render Target menu lists. */
-  label: string;
-  description: string;
+  readonly label: string;
+  readonly description: string;
   /** Whether the visual reads `rox.cover`. Without it `rox.cover` stays null under rox. */
   cover?: boolean;
   /** Whether the visual reads `rox.spectrum`. Without it `rox.spectrum` stays null under rox. */
@@ -150,4 +176,12 @@ export interface Manifest {
    * the Music setting, which the user owns from then on. Off when left out.
    */
   rests?: boolean;
+  /**
+   * Whether the visual follows its render target's size without a restart.
+   * On when left out: the host resizes the renderer and the camera's aspect
+   * for it. Set it to false only for a visual that can't draw at a new size.
+   */
+  resizes?: boolean;
+  /** What a render target lets the user set for this visual, read in `rox.settings`. */
+  settings?: readonly Setting[];
 }

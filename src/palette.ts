@@ -59,6 +59,34 @@ export const AURORA = {
 /** How far the app's colours lean the aurora and the soap film: lightly, so the scene keeps its own. */
 export const ACCENT_LEAN = 0.25;
 
+/**
+ * The hues, in degrees, an aurora can take from the accent: green through
+ * cyan and blue to violet. rox's default accent is amber, and a quarter of
+ * amber turned the ribbons a yellow green no aurora has.
+ */
+export const COOL_FROM = 120;
+export const COOL_TO = 300;
+/** Degrees past either end over which a hue's pull fades to nothing. */
+const COOL_FADE = 30;
+
+/**
+ * How far the aurora leans toward an accent of hue `degrees`: all of
+ * `ACCENT_LEAN` inside the cool range, nothing for a warm hue, and a fade
+ * between. A grey accent, with no hue to speak of, leans it as little.
+ */
+export function auroraLean(degrees: number, saturation: number): number {
+  const hue = ((degrees % 360) + 360) % 360;
+
+  // How far outside the range, around the circle either way.
+  const around = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+  const outside = hue >= COOL_FROM && hue <= COOL_TO
+    ? 0
+    : Math.min(around(hue, COOL_FROM), around(hue, COOL_TO));
+
+  const pull = Math.max(1 - outside / COOL_FADE, 0);
+  return ACCENT_LEAN * pull * Math.min(saturation * 2, 1);
+}
+
 /** Seconds for the scene to turn from day to night or back when the theme flips. */
 export const THEME_EASE = 1.6;
 

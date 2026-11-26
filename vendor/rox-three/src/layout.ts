@@ -94,7 +94,12 @@ export function badFrameHeader(block: Uint8Array, width: number, height: number)
   return null;
 }
 
-/** Writes frames into the block's two slots with the counter protocol. */
+/**
+ * Writes frames into the block's two slots with the counter protocol. The
+ * block is `width` by `height`, the most a frame can be. A frame can be
+ * smaller: its own size goes in the slot's size words and its rows are
+ * packed at its own width from the slot's start.
+ */
 export class FrameWriter {
   readonly width: number;
   readonly height: number;
@@ -120,21 +125,32 @@ export class FrameWriter {
   }
 
   /**
-   * Writes frame `n` into slot `n % 2` and returns the slot. `fill` gets the
-   * slot's pixel bytes, `width * 4 * height` of them, while the counter is
-   * odd, and should only copy: anything slow inside it keeps the slot
-   * mid-write and rox throws away the copies it starts meanwhile.
+   * Writes frame `n`, drawn at `width` by `height`, into slot `n % 2` and
+   * returns the slot. `fill` gets the slot's first `width * 4 * height`
+   * pixel bytes while the counter is odd, and should only copy: anything
+   * slow inside it keeps the slot mid-write and rox throws away the copies
+   * it starts meanwhile.
    */
-  write(n: number, fill: (pixels: Uint8Array) => void, stampNs: () => bigint): number {
+  write(
+    n: number,
+    fill: (pixels: Uint8Array) => void,
+    stampNs: () => bigint,
+    width = this.width,
+    height = this.height,
+  ): number {
+    if (width > this.width || height > this.height || width < 1 || height < 1) {
+      throw new Error(`a ${width}x${height} frame doesn't fit the ${this.width}x${this.height} mapping`);
+    }
+
     const base = this.slotOffset(n);
     const seq = base / 8;
 
     // Odd first, the pixels, then even. Atomics.store is the strongest
     // store JavaScript has, and keeps these in program order.
     Atomics.store(this.#words, seq, BigInt(2 * n + 1));
-    this.#view.setUint32(base + 16, this.width, true);
-    this.#view.setUint32(base + 20, this.height, true);
-    fill(this.#block.subarray(base + PIXELS, base + PIXELS + this.width * 4 * this.height));
+    this.#view.setUint32(base + 16, width, true);
+    this.#view.setUint32(base + 20, height, true);
+    fill(this.#block.subarray(base + PIXELS, base + PIXELS + width * 4 * height));
     this.#view.setBigUint64(base + 8, stampNs(), true);
     Atomics.store(this.#words, seq, BigInt(2 * n + 2));
 

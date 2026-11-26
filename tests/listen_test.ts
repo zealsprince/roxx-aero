@@ -62,3 +62,13 @@ Deno.test("at rest the row eases to a moving wave of its own, never flat", () =>
   assert(first.some((v, i) => Math.abs(v - listener.row[i]) > 0.05), "and it moves");
   assert(Math.max(...listener.fresh) === 0, "and nothing is fresh at rest");
 });
+
+Deno.test("a calmer response lowers what the music does to the row", () => {
+  const peak = (response: number) => {
+    const listener = new Listener();
+    for (let i = 0; i < 300; i++) listener.update(tone(500, 0.8), true, DT, i * DT, response);
+    return Math.max(...listener.row);
+  };
+  const [calm, made] = [peak(0.25), peak(1)];
+  assert(calm < made * 0.5, `calm ${calm}, as made ${made}`);
+});

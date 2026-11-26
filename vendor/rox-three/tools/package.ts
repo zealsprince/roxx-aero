@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
 import type { Manifest } from "../src/visual.ts";
-import { BUNDLE, LAUNCHER, pluginJson } from "./manifest.ts";
+import { badManifest, BUNDLE, LAUNCHER, pluginJson } from "./manifest.ts";
 import { command } from "./spawn.ts";
 
 /** The ROX_ names the host reads, and all the environment it's granted. */
@@ -58,19 +58,27 @@ if (manifest === undefined) {
   Deno.exit(2);
 }
 
+// rox refuses a bad declaration on its Renderers page, after the package is
+// installed, so it's refused here first with the same reason.
+const bad = badManifest(manifest);
+if (bad !== null) {
+  console.error(`${given}: rox would refuse this manifest: ${bad}`);
+  Deno.exit(2);
+}
+
 const out = `dist/${id}`;
 await Deno.remove(out, { recursive: true }).catch(() => {});
 await Deno.mkdir(`${out}/bin`, { recursive: true });
 
-// The bundle's entry: the visual handed to the host.
+// The bundle's entry: the visual and its manifest handed to the host.
 const host = new URL("../src/host.ts", import.meta.url).href;
 const entry = `.cache/entry-${id}.ts`;
 await Deno.mkdir(".cache", { recursive: true });
 await Deno.writeTextFile(
   entry,
-  `import visual from "${
+  `import visual, { manifest } from "${
     pathToFileURL(visualPath).href
-  }";\nimport { run } from "${host}";\n\nawait run(visual);\n`,
+  }";\nimport { run } from "${host}";\n\nawait run(visual, manifest);\n`,
 );
 
 const bundle = await command("deno", {

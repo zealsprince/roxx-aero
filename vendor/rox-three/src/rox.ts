@@ -18,6 +18,7 @@ import {
   MID_EASE,
   Range,
 } from "./signals.ts";
+import { changedKeys, type Setting, type SettingValue, valuesFor } from "./settings.ts";
 import { mean, peak, SpectrumState } from "./spectrum.ts";
 import type { Palette, Pointer, Rox, RoxSignal, Three } from "./visual.ts";
 import type { Message, PaletteLine, PoolEntry } from "./wire.ts";
@@ -119,6 +120,11 @@ export class RoxState {
 
   #pressed = false;
 
+  #declared: readonly Setting[] = [];
+  #settings: Record<string, SettingValue> = {};
+  /** Keys changed since the host last asked, for the visual's `settings` hook. */
+  #changed = new Set<string>();
+
   #paletteFrom: Record<string, THREE.Color>;
   #paletteTo: Record<string, THREE.Color>;
   #paletteAt = PALETTE_EASE;
@@ -162,6 +168,7 @@ export class RoxState {
       pointer: null,
       width,
       height,
+      settings: this.#settings,
       dt: 0,
       frame: 0,
       elapsed: 0,
@@ -169,10 +176,47 @@ export class RoxState {
     this.rox = this.#out;
   }
 
-  /** A new picture size, for the browser preview, where the canvas can change size. */
+  /** The picture's new size, after the host has resized what it draws into. */
   resize(width: number, height: number): void {
     this.#out.width = width;
     this.#out.height = height;
+  }
+
+  /**
+   * The settings the manifest declares. Every key gets its default, or the
+   * value it held before when the new declaration still takes it, as rox
+   * holds a target's stored values to a manifest that changed.
+   */
+  declare(settings: readonly Setting[]): void {
+    this.#declared = settings;
+    this.#apply(valuesFor(settings, this.#settings), false);
+  }
+
+  /**
+   * The whole set of settings, from hello or a settings line, held to the
+   * declaration: a key it doesn't name is left out, and a value it doesn't
+   * take reads as the default. rox has done that already, so this only
+   * matters for a host that isn't rox.
+   */
+  takeSettings(values: Readonly<Record<string, unknown>> | null): void {
+    this.#apply(valuesFor(this.#declared, values), true);
+  }
+
+  /** The keys changed since the last call, and none until the next change. */
+  changedSettings(): string[] {
+    const keys = [...this.#changed];
+    this.#changed.clear();
+    return keys;
+  }
+
+  #apply(next: Record<string, SettingValue>, note: boolean): void {
+    if (note) { for (const key of changedKeys(this.#settings, next)) this.#changed.add(key); }
+
+    // The object the visual holds stays the same object.
+    for (const key of Object.keys(this.#settings)) {
+      if (!(key in next)) delete this.#settings[key];
+    }
+    Object.assign(this.#settings, next);
   }
 
   /** Takes one of rox's lines in. Lines arrive between frames, any number of them. */
@@ -194,8 +238,12 @@ export class RoxState {
         this.#palette(message.palette);
         break;
 
+      case "settings":
+        this.takeSettings(message.values);
+        break;
+
       default:
-        // hello, cover and pause belong to the host.
+        // hello, size, cover and pause belong to the host.
         break;
     }
   }

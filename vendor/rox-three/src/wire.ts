@@ -19,6 +19,11 @@ export interface SpectrumHello {
   bytes: number;
 }
 
+export interface Size {
+  width: number;
+  height: number;
+}
+
 export interface PoolEntry {
   name: string;
   /** Missing from an older rox, which sent the name alone. */
@@ -43,12 +48,21 @@ export interface PaletteLine {
 export type Message =
   | {
     type: "hello";
+    /** The size to draw at. */
     width: number;
     height: number;
     handle: number;
+    /** The mapping's size, the most a frame can be, from a rox that resizes this renderer. Null from one that doesn't. */
+    frames: Size | null;
+    /** Every declared setting's value, or null when the manifest declares none or rox is older than settings. */
+    settings: Record<string, unknown> | null;
     cover: CoverHello | null;
     spectrum: SpectrumHello | null;
   }
+  /** Draw at this size from the next frame on. */
+  | { type: "size"; width: number; height: number }
+  /** The whole set of settings again, after the user changed one. */
+  | { type: "settings"; values: Record<string, unknown> }
   | { type: "pool"; entries: PoolEntry[] }
   /** `playing` is null from a rox older than the key. */
   | { type: "signals"; values: number[]; time: number; playing: boolean | null }
@@ -74,6 +88,16 @@ const num = (value: unknown): number | null =>
 
 const str = (value: unknown): string | null => typeof value === "string" ? value : null;
 
+/** A `{width, height}` of whole pixels, or null. */
+function size(value: unknown): Size | null {
+  if (!isObject(value)) return null;
+  const width = num(value.width);
+  const height = num(value.height);
+  return width !== null && height !== null && Number.isInteger(width) && Number.isInteger(height)
+    ? { width, height }
+    : null;
+}
+
 /** One line from rox, read. Anything that isn't a line this host knows is `unknown`. */
 export function parse(line: string): Message {
   let json: unknown;
@@ -84,7 +108,8 @@ export function parse(line: string): Message {
   }
   if (!isObject(json)) return { type: "unknown" };
 
-  // hello carries a `cover` object, so it's told apart before a cover line.
+  // hello carries `cover` and `settings` objects, so it's told apart before
+  // a cover or a settings line.
   if ("hello" in json) {
     const cover = isObject(json.cover)
       ? {
@@ -103,10 +128,19 @@ export function parse(line: string): Message {
       width: num(json.width) ?? 0,
       height: num(json.height) ?? 0,
       handle: num(json.handle) ?? 0,
+      frames: size(json.frames),
+      settings: isObject(json.settings) ? json.settings : null,
       cover,
       spectrum,
     };
   }
+
+  if ("size" in json) {
+    const told = size(json.size);
+    return told === null ? { type: "unknown" } : { type: "size", ...told };
+  }
+
+  if (isObject(json.settings)) return { type: "settings", values: json.settings };
 
   if (Array.isArray(json.pool)) {
     const entries = json.pool.filter(isObject).map((entry) => ({

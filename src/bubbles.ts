@@ -16,9 +16,14 @@ import type * as THREE from "three/webgpu";
 import type { Glass } from "./glass.ts";
 import type { Frame, Three } from "./types.ts";
 
-/** Bubbles at the most, drawn in one call. The quality levels draw fewer. */
-export const MAX = 72;
+/**
+ * Bubbles at the most, drawn in one call: the scene's own count on a wide
+ * picture with the Bubbles setting at Many. The quality levels draw fewer.
+ */
+export const MAX = 128;
 const COUNT_AT = [64, 44, 28];
+/** How fast a bubble fades in or out when the count it belongs to changes, per second. */
+const PRESENCE_RATE = 1.2;
 /** How far a pointer pushes, as a fraction of the picture's height. */
 const PUSH_RADIUS = 0.22;
 
@@ -55,6 +60,9 @@ export class Bubbles {
   #look: THREE.InstancedBufferAttribute;
   #seed = 7;
   #wasDown = false;
+  /** How much of each bubble shows, 0 to 1: a count that changes fades bubbles in and out rather than popping them. */
+  #presence = new Float32Array(MAX);
+  #begun = false;
   #point = new Float32Array(3);
   #scratch: THREE.Vector3;
 
@@ -148,10 +156,10 @@ export class Bubbles {
     this.object = sprite;
   }
 
-  /** Bubbles the frame draws, by quality and by how wide the picture is. */
+  /** Bubbles the frame wants, by quality, how wide the picture is and the Bubbles setting. */
   #active(f: Frame): number {
     const wide = Math.min(Math.max(f.aspect / (16 / 9), 0.55), 1.25);
-    return Math.min(Math.round(COUNT_AT[f.quality] * wide), MAX);
+    return Math.min(Math.round(COUNT_AT[f.quality] * wide * f.bubbles), MAX);
   }
 
   #random(): number {
@@ -212,7 +220,7 @@ export class Bubbles {
   /** A whole bubble's glint, in world space, for the star glints. */
   glintOf(index: number): Float32Array | null {
     const b = this.#bubbles[index];
-    if (b === undefined || b.popped >= 0) return null;
+    if (b === undefined || b.popped >= 0 || this.#presence[index] < 0.5) return null;
     this.#point.set([b.x - b.radius * 0.36, b.y + b.radius * 0.4, b.z + b.radius * 0.6]);
     return this.#point;
   }
@@ -220,6 +228,18 @@ export class Bubbles {
   update(f: Frame, pointer: { x: number; y: number; down: boolean } | null): void {
     const active = this.#active(f);
     this.singing.length = 0;
+
+    // The first frame shows its bubbles at once. After it, a bubble past
+    // the count fades away and one under it fades in where it floats.
+    const presence = this.#presence;
+    const fade = this.#begun ? Math.min(f.dt * PRESENCE_RATE, 1) : 1;
+    this.#begun = true;
+    let shown = 0;
+    for (let i = 0; i < MAX; i++) {
+      const want = i < active ? 1 : 0;
+      presence[i] += Math.sign(want - presence[i]) * Math.min(Math.abs(want - presence[i]), fade);
+      if (presence[i] > 0) shown = i + 1;
+    }
     const calm = f.playing ? 0.55 + f.level * 0.7 : 0.4;
 
     // A click pops the bubble under the pointer, the nearest one in front.
@@ -248,7 +268,7 @@ export class Bubbles {
       }
     }
 
-    for (let i = 0; i < active; i++) {
+    for (let i = 0; i < shown; i++) {
       const b = this.#bubbles[i];
       const [h, w] = this.#half(b.z);
 
@@ -289,10 +309,11 @@ export class Bubbles {
       if (b.y - b.radius > h || Math.abs(b.x) > w * 1.3) this.#spawn(false, b);
     }
 
-    // Far to near, so each veils the ones behind it.
+    // Far to near, so each veils the ones behind it. A bubble faded out
+    // entirely isn't drawn.
     const order = this.#order;
-    order.length = active;
-    for (let i = 0; i < active; i++) order[i] = i;
+    order.length = 0;
+    for (let i = 0; i < shown; i++) if (presence[i] > 0) order.push(i);
     order.sort((a, b) => this.#bubbles[a].z - this.#bubbles[b].z);
 
     const position = this.#position.array as Float32Array;
@@ -304,11 +325,11 @@ export class Bubbles {
       position.set([b.x, b.y, b.z, b.radius * 2 * swell * popping], slot * 4);
 
       const blur = Math.min(Math.abs(b.z - 0.5) / 6.5, 1) ** 1.3;
-      const fade = b.popped >= 0 ? Math.max(1 - b.popped / 0.18, 0) : 1;
+      const fade = (b.popped >= 0 ? Math.max(1 - b.popped / 0.18, 0) : 1) * presence[index];
       look.set([b.heard, blur, b.film, fade * (1 - blur * 0.35)], slot * 4);
     });
     this.#position.needsUpdate = true;
     this.#look.needsUpdate = true;
-    this.object.count = active;
+    this.object.count = order.length;
   }
 }

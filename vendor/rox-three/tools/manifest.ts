@@ -2,6 +2,7 @@
 // Pure, so the tests hold it to rox's rules without writing a package.
 
 import { DEFAULT_POOL } from "../src/hub.ts";
+import { badSettings, type Setting } from "../src/settings.ts";
 import type { Manifest } from "../src/visual.ts";
 
 export const BUNDLE = "rox-three.js";
@@ -14,17 +15,54 @@ export interface PackageInfo {
   manifest: Manifest;
 }
 
+/** Why rox would refuse what this manifest declares, or null when it takes it. */
+export function badManifest(manifest: Manifest): string | null {
+  if (typeof manifest.label !== "string" || manifest.label.trim() === "") return "the manifest has no label";
+  if (manifest.resizes !== undefined && typeof manifest.resizes !== "boolean") {
+    return "resizes is true or false";
+  }
+  return badSettings(manifest.settings);
+}
+
+/**
+ * A setting as plugin.json carries it: the fields rox reads, in the guide's
+ * order, and nothing a typo added.
+ */
+function settingJson(setting: Setting): Record<string, unknown> {
+  const out: Record<string, unknown> = { key: setting.key, type: setting.type, title: setting.title };
+  if (setting.type === "enum") out.choices = setting.choices.map(({ value, label }) => ({ value, label }));
+  if (setting.type === "number") {
+    out.min = setting.min;
+    out.max = setting.max;
+    if (setting.step !== undefined) out.step = setting.step;
+  }
+  if (setting.default !== undefined) out.default = setting.default;
+  out.apply = setting.apply ?? "line";
+  return out;
+}
+
 /**
  * rox's renderer manifest: a script entry run by the launcher in bin/, and
  * under `capabilities.renderer` only the keys rox reads. Each grant is
  * written only when the visual asks, since the enable card lists each one
  * and a key set to false would still be a key the user has to read past.
+ * It throws on a manifest `badManifest` refuses.
  */
 export function pluginJson({ id, version, author, manifest }: PackageInfo): Record<string, unknown> {
+  const bad = badManifest(manifest);
+  if (bad !== null) throw new Error(bad);
+
   const renderer: Record<string, unknown> = { label: manifest.label, palette: true };
   if (manifest.cover) renderer.cover = true;
   if (manifest.spectrum) renderer.spectrum = true;
   if (manifest.rests) renderer.rests = true;
+
+  // A three scene re-aspects through its camera, so a visual follows its
+  // target's size unless it says it can't.
+  if (manifest.resizes !== false) renderer.resizes = true;
+  if (manifest.settings !== undefined && manifest.settings.length > 0) {
+    renderer.settings = manifest.settings.map(settingJson);
+  }
 
   renderer.signals = DEFAULT_POOL.map(({ kind, low, high, name, response }) => ({
     kind,

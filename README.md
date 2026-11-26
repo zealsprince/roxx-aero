@@ -4,7 +4,7 @@ Aero is a renderer for [rox](https://github.com/zealsprince/rox), made for its F
 
 It listens the whole way across. The bass is on the left and the treble on the right, for the aurora and for the bubbles alike: each bubble hears the part of the spectrum it floats over, swells and wobbles and catches a glint when its note comes, so a melody runs through them across the picture. The bass swells the water and the largest orb, a beat sends rings across the lake and pops a few small bubbles into sparks while new ones rise, the highs make the glints, the glitter and the dust twinkle, and the level lifts the sun's rays. With nothing playing it keeps drifting, slower, with the aurora breathing on its own.
 
-It follows the theme. A dark theme turns it to night over a second and a half: stars, the moon where the sun was, a stronger aurora, dark water, bubbles catching the aurora's colours. The aurora and the soap film lean a little toward the theme's accent, or the cover's colour when song theming is on, and where rox names a solid colour around the pane, the picture's edges fade into it. The pointer pushes bubbles aside, a click pops the one under it, and the view leans toward wherever the pointer is.
+It follows the theme, unless its Time of Day setting holds it to day or night. A dark theme turns it to night over a second and a half: stars, the moon where the sun was, a stronger aurora, dark water, bubbles catching the aurora's colours. The soap film leans a little toward the theme's accent, or the cover's colour when song theming is on, and so does the aurora when that colour is a cool one: an amber or red accent leaves the ribbons their own greens and blues. Where rox names a solid colour around the pane, the picture's edges fade into it. The pointer pushes bubbles aside, a click pops the one under it, and the view leans toward wherever the pointer is.
 
 Everything in it is made in code: no images, models or fonts, and nothing beyond three.
 
@@ -37,9 +37,20 @@ The packages folder has to be on a filesystem that lets programs run. If Aero st
 
 In the Aero look: turn on design mode (the toggle at the left end of the menubar), and in the canvas inspector's item list select Render target, inside Screen. Set its Renderer to Aero. The first time, a card says what Aero gets, the music's signals and spectrum, the pointer and the theme's colours, and Switch On starts it. Leave design mode.
 
-The look's screen pauses its renderer while the music is paused (Pause With the Music, in the same inspector). Turn that off and Aero keeps drifting when the music stops.
+Aero keeps drifting when the music stops. Pause With the Music, in the same inspector, holds it still instead.
 
-On its own: add a Renderer panel (an empty window offers one, and in design mode the Panels menu lists it under Visualizers), press Pick a Renderer and pick Aero. Match the Panel in the panel's settings draws it at the panel's own size.
+On its own: add a Renderer panel (an empty window offers one, and in design mode the Panels menu lists it under Visualizers), press Pick a Renderer and pick Aero.
+
+## Settings
+
+Its settings are rows in the canvas inspector under the render target, or in a Renderer panel's settings, and each screen or panel keeps its own. Every change eases in while you watch.
+
+| Setting        | Choices                      |                                                                                                                                   |
+| -------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Time of Day    | Follow the Theme, Day, Night | Day or night by the theme, or always one. A dark theme with a bright lake is a fair thing to want.                                |
+| Bubbles        | Few, Some, Many              | How many soap bubbles drift through it. Few is calmer to sit beside, Many fills a large screen.                                   |
+| Calm to Lively | 0 to 100, 50 to start        | How strongly it answers the music: the aurora's height, the bubbles' swell, the rays, the rings and pops. 0 barely moves with it. |
+| Aurora         | Always, At Night, Off        | The ribbons that draw the spectrum. At Night leaves the day sky clear, Off leaves the scene to the bubbles and the water.         |
 
 rox offers to add the signals Aero follows: three bands, a level, and a beat on the low band. It reads the spectrum for most of what it does, so it runs without them, and takes rox's beat when the pool has one.
 
@@ -82,7 +93,7 @@ When frames keep running long, the scene steps down a level after two seconds: f
 
 ## The picture's shape
 
-Aero draws for whatever size it's given and lays itself out by the picture's aspect: a tall narrow panel lowers the horizon and draws the orbs in toward the middle. The look's screen is 640 by 360 pixels drawn into an item about 1.4 to 1 at 1920 by 1080, narrower than the picture's 16:9, so there the bubbles show a little taller than wide. A Resolution matching the item's shape, set in the same inspector, draws them round.
+Aero follows its pane. rox draws it at the pane's size and tells it whenever that settles at another, so it redraws sharp at the new size without starting again, and the look's tilted screen follows the window the same way. It lays itself out by the picture's shape: a tall narrow panel lowers the horizon, opens the view upward and draws the orbs in toward the middle and a little smaller, and a wide one keeps the lake and spreads them out. Each of those moves smoothly with the shape, so dragging a window never makes the scene jump.
 
 ## Licence
 

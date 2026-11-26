@@ -37,11 +37,23 @@ export class Stage {
     }
   }
 
-  /** The camera's aspect, for a size the visual didn't set itself. */
+  /**
+   * The camera's aspect, for a size the visual didn't set itself. A
+   * perspective camera takes the new aspect. An orthographic one keeps its
+   * height and centre and widens or narrows to the picture's shape.
+   */
   resize(width: number, height: number): void {
-    const camera = this.visual.camera as THREE.PerspectiveCamera;
+    const aspect = width / height;
+    const camera = this.visual.camera as THREE.PerspectiveCamera & THREE.OrthographicCamera;
+
     if (camera.isPerspectiveCamera) {
-      camera.aspect = width / height;
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    } else if (camera.isOrthographicCamera) {
+      const half = ((camera.top - camera.bottom) / 2) * aspect;
+      const centre = (camera.left + camera.right) / 2;
+      camera.left = centre - half;
+      camera.right = centre + half;
       camera.updateProjectionMatrix();
     }
   }

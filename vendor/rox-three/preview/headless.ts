@@ -10,13 +10,14 @@ import { pathToFileURL } from "node:url";
 import * as THREE from "three/webgpu";
 
 import { FFT_SIZE, Spectrum } from "../src/fft.ts";
-import { headlessRenderer, packRows, Readback } from "../src/gpu.ts";
+import { headlessRenderer, packRows, Readback, resizeHeadless } from "../src/gpu.ts";
 import { Hub } from "../src/hub.ts";
 import { badSize, LINEAR_BINS, LOG_BINS } from "../src/layout.ts";
 import { RoxState } from "../src/rox.ts";
+import { accept, type Setting, type SettingValue } from "../src/settings.ts";
 import { rowsFromDb } from "../src/spectrum.ts";
 import { Stage } from "../src/stage.ts";
-import type { Manifest, Visual } from "../src/visual.ts";
+import type { Manifest, Visual, VisualScene } from "../src/visual.ts";
 import { COVER_NAMES, coverFromFile, generatedCover } from "./covers.ts";
 import { PALETTES } from "./palettes.ts";
 import { synth } from "./synth.ts";
@@ -43,7 +44,10 @@ const USAGE = `usage: deno task preview <visual.ts> [audio file] [options]
   --cover-at S        when the cover arrives (0)
   --spectrum WHEN     on, off, or as the visual's manifest asks (manifest)
   --pointer EVENTS    pointer events: X,Y@S moves there, X,Y@S! clicks there, leave@S
-  --out DIR           where frames go (frames/preview/<visual>)
+  --resize WxH@S,..   draw at another size from those seconds on, as rox's size line asks
+  --set KEY=VALUE     a setting the manifest declares, from the start; KEY=VALUE@S changes
+                      it at S seconds, as a settings line does. Repeat it for more
+  --out DIR           where frames go (frames/preview/<visual>), each at its own size
   --video FILE        write a video through ffmpeg instead of frames, with the audio`;
 
 const { values: options, positionals } = parseArgs({
@@ -62,6 +66,8 @@ const { values: options, positionals } = parseArgs({
     "cover-at": { type: "string", default: "0" },
     spectrum: { type: "string", default: "manifest" },
     pointer: { type: "string" },
+    resize: { type: "string" },
+    set: { type: "string", multiple: true },
     out: { type: "string" },
     video: { type: "string" },
     help: { type: "boolean" },
@@ -104,6 +110,53 @@ const pointerEvents: PointerEvent[] = (options.pointer?.split(";").filter(Boolea
   return { frame, x, y, click };
 });
 
+const sizeOf = (text: string): [number, number] => {
+  const [w, h] = text.split("x").map(Number);
+  const bad = badSize(w, h);
+  if (bad !== null) fail(bad);
+  return [w, h];
+};
+
+const resizes = (options.resize?.split(",").filter(Boolean) ?? []).map((part) => {
+  const [size, when] = part.split("@");
+  if (when === undefined) fail(`--resize ${part}: say when, as WxH@S`);
+  return { size: sizeOf(size), frame: Math.round(Number(when) * RATE) };
+});
+if (resizes.length > 0 && options.video !== undefined) {
+  fail("--video makes a clip of one size, so it can't follow --resize: write frames instead");
+}
+
+/** `KEY=VALUE` or `KEY=VALUE@S`, read against the declaration, which says what VALUE is. */
+function settingChange(
+  part: string,
+  declared: readonly Setting[],
+): { key: string; value: SettingValue; frame: number } {
+  const match = part.match(/^([a-z][a-z0-9_]*)=(.*?)(?:@([\d.]+))?$/);
+  if (match === null) fail(`--set ${part}: write it as KEY=VALUE or KEY=VALUE@S`);
+
+  const [, key, text, when] = match;
+  const setting = declared.find((s) => s.key === key);
+  if (setting === undefined) {
+    fail(`--set ${part}: the manifest declares ${declared.map((s) => s.key).join(", ") || "no settings"}`);
+  }
+
+  const raw = setting.type === "number"
+    ? Number(text)
+    : setting.type === "bool"
+    ? text === "true" ? true : text === "false" ? false : text
+    : text;
+  const value = accept(setting, raw);
+  if (value === undefined) {
+    const takes = setting.type === "enum"
+      ? setting.choices.map((c) => c.value).join(", ")
+      : setting.type === "bool"
+      ? "true or false"
+      : `${setting.min} to ${setting.max}`;
+    fail(`--set ${part}: ${key} takes ${takes}`);
+  }
+  return { key, value, frame: when === undefined ? 0 : Math.round(Number(when) * RATE) };
+}
+
 /** The audio as mono samples at SAMPLE_RATE, from `start`, with what came just before it for the first window. */
 async function decode(path: string): Promise<{ samples: Float32Array; offset: number }> {
   const lead = Math.min(start, FFT_SIZE / SAMPLE_RATE);
@@ -141,14 +194,26 @@ const module: { default: Visual; manifest?: Manifest } = await import(
 const lendSpectrum = options.spectrum === "on" ||
   (options.spectrum === "manifest" && module.manifest?.spectrum === true);
 
+const declared = module.manifest?.settings ?? [];
+const changes = (options.set ?? []).flatMap((group) => group.split(",")).filter(Boolean).map((part) =>
+  settingChange(part, declared)
+);
+
 const { renderer, target } = await headlessRenderer(width, height);
 const state = new RoxState(THREE, width, height);
+state.declare(declared);
+
+// The settings at the start are the target's stored ones, in hello.
+const stored: Record<string, SettingValue> = {};
+for (const change of changes.filter((c) => c.frame === 0)) stored[change.key] = change.value;
+state.takeSettings(stored);
+state.changedSettings();
 const hub = new Hub();
 state.take({ type: "pool", entries: hub.pool });
 state.take({ type: "palette", palette: PALETTES[options.palette] });
 if (lendSpectrum) state.lendSpectrum();
 
-const scene = await module.default(THREE, state.rox);
+const scene = await module.default(THREE, state.rox) as VisualScene;
 const stage = new Stage(THREE, renderer, scene);
 stage.resize(width, height);
 stage.render();
@@ -174,10 +239,9 @@ if (options.video !== undefined) {
   video = { child, writer: child.stdin.getWriter() };
 }
 
-const frame = new Uint8Array(width * height * 4);
 let kept = 0;
 
-async function keep(i: number): Promise<void> {
+async function keep(i: number, frame: Uint8Array, w: number, h: number): Promise<void> {
   const t = i / RATE;
   const due = at !== null ? at.length > 0 && t >= at[0] : i % every === 0;
   if (!due) return;
@@ -190,8 +254,8 @@ async function keep(i: number): Promise<void> {
   const file = at !== null
     ? `t${at.shift()!.toFixed(2).padStart(6, "0")}.ppm`
     : `frame-${String(++kept).padStart(5, "0")}.ppm`;
-  const header = new TextEncoder().encode(`P6 ${width} ${height} 255\n`);
-  const rgb = new Uint8Array(header.length + width * height * 3);
+  const header = new TextEncoder().encode(`P6 ${w} ${h} 255\n`);
+  const rgb = new Uint8Array(header.length + w * h * 3);
   rgb.set(header);
   for (let p = 0, q = header.length; p < frame.length; p += 4, q += 3) {
     rgb[q] = frame[p];
@@ -202,8 +266,14 @@ async function keep(i: number): Promise<void> {
 }
 
 async function collect(i: number): Promise<void> {
-  await readback.take(i, (rows) => packRows(rows, readback.bytesPerRow, frame, width, height));
-  await keep(i);
+  let frame = new Uint8Array(0);
+  let size = [0, 0];
+  await readback.take(i, (read) => {
+    frame = new Uint8Array(read.width * read.height * 4);
+    size = [read.width, read.height];
+    packRows(read.rows, read.bytesPerRow, frame, read.width, read.height);
+  });
+  await keep(i, frame, size[0], size[1]);
 }
 
 const fft = new Spectrum();
@@ -250,6 +320,26 @@ for (let i = 0; i < total; i++) {
   }
   if (cover !== null && Math.abs(t - Number(options["cover-at"])) < dt / 2) state.cover(cover);
 
+  // A size line: the frames in flight are kept at the size they were drawn.
+  for (const change of resizes) {
+    if (change.frame !== i) continue;
+    const [w, h] = change.size;
+    for (const pending of readback.pendingFrames()) await collect(pending);
+    resizeHeadless(renderer, target, w, h);
+    readback.reserve(w, h);
+    state.resize(w, h);
+    stage.resize(w, h);
+    scene.resize?.(state.rox);
+  }
+
+  // A settings line carries the whole set, the changed key with the rest.
+  const now = changes.filter((c) => c.frame === i && i > 0);
+  if (now.length > 0) {
+    state.takeSettings({ ...state.rox.settings, ...Object.fromEntries(now.map((c) => [c.key, c.value])) });
+    const changed = state.changedSettings();
+    if (changed.length > 0) scene.settings?.(state.rox, changed);
+  }
+
   // The visual's update and three's draw, the main thread's work under the
   // host but for the copy into the slot.
   const before = performance.now();
@@ -259,9 +349,9 @@ for (let i = 0; i < total; i++) {
   cpu += performance.now() - before;
 
   readback.submit(i);
-  if (i >= 2) await collect(i - 2);
+  if (i >= 2 && readback.pending(i - 2)) await collect(i - 2);
 }
-for (let i = Math.max(total - 2, 0); i < total; i++) await collect(i);
+for (const pending of readback.pendingFrames()) await collect(pending);
 
 if (video !== null) {
   await video.writer.close();

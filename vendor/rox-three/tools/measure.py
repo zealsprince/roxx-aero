@@ -6,13 +6,21 @@ would. It reports nothing about the renderer's own CPU or memory, so this
 runs it unchanged, samples the renderer's process from /proc while it does,
 and prints one JSON report: the stand-in's own, with the renderer's CPU while
 drawing and while paused, its RSS over the run, and the frame rate and main
-thread time from the host's timing lines.
+thread time from the host's timing lines. With the stand-in's --resize it
+also reports what each resize cost the host and whether its textures and
+readback buffers stayed put, and with --set whether the change got through.
 
     python3 tools/measure.py --standin ../rox/examples/renderers/standin.py \\
         --seconds 30 --spectrum --palette dist/rox-three-field
+    python3 tools/measure.py --standin ../rox/examples/renderers/standin.py \\
+        --seconds 60 --size 1280x720 --frames 1920x1080 --resize 640x360,1920x1080 \\
+        --set '{"count":8}' dist/rox-three-bubbles
 
 Every argument but --standin goes to the stand-in. ROX_STANDIN can name it
-instead. Linux only, since it reads /proc.
+instead. A package whose manifest says `resizes` is sent the --resize sizes;
+after `--` the stand-in needs --resizes for that. --set is the stand-in's
+own: a JSON object of settings, sent halfway through. Linux only, since it
+reads /proc.
 """
 
 import json
@@ -32,6 +40,8 @@ SAMPLE_EVERY = 0.1
 PLAY_FROM, PAUSE_AT, PAUSE_FOR, STOP_AT = 0.12, 0.6, 0.5, 0.9
 
 HOST_LINE = re.compile(r"\(([\d.]+) fps\).*main thread ([\d.]+) ms \(worst ([\d.]+)\)")
+HOST_GPU = re.compile(r"heap (\d+) MB.*textures (\d+), readback (\d+) MB")
+HOST_RESIZE = re.compile(r"drawing at (\d+x\d+): ([\d.]+) ms to resize, ([\d.]+) ms for the first frame")
 
 
 def stats(pid):
@@ -80,6 +90,8 @@ def main():
     started = time.monotonic()
 
     host_lines = []
+    host_gpu = []
+    host_resizes = []
 
     def read_stderr():
         # The renderer's stderr comes through the stand-in as `renderer: ...`.
@@ -89,6 +101,12 @@ def main():
             match = HOST_LINE.search(line)
             if match:
                 host_lines.append(tuple(float(v) for v in match.groups()))
+            match = HOST_GPU.search(line)
+            if match:
+                host_gpu.append(tuple(int(v) for v in match.groups()))
+            match = HOST_RESIZE.search(line)
+            if match:
+                host_resizes.append((match.group(1), float(match.group(2)), float(match.group(3))))
 
     reader = threading.Thread(target=read_stderr, daemon=True)
     reader.start()
@@ -125,6 +143,19 @@ def main():
         "host_fps": [v[0] for v in host_lines],
         "host_main_thread_ms": round(statistics.mean(v[1] for v in host_lines), 2) if host_lines else None,
         "host_main_thread_worst_ms": max(v[2] for v in host_lines) if host_lines else None,
+        # Each timing line's V8 heap, three's live textures and the readback
+        # buffers' size: flat across resizes is no leak.
+        "host_heap_mb": [v[0] for v in host_gpu],
+        "host_textures": [v[1] for v in host_gpu],
+        "host_readback_mb": [v[2] for v in host_gpu],
+        "host_resizes": len(host_resizes),
+        "host_resize_ms_mean": round(statistics.mean(v[1] for v in host_resizes), 2) if host_resizes else None,
+        "host_resize_ms_max": max(v[1] for v in host_resizes) if host_resizes else None,
+        "host_first_frame_ms_mean": round(statistics.mean(v[2] for v in host_resizes), 2) if host_resizes else None,
+        "host_first_frame_ms_max": max(v[2] for v in host_resizes) if host_resizes else None,
+        "renderer_rss_mb_every_10s": [
+            round(min(samples, key=lambda s: abs(s[0] - at))[2]) for at in range(10, int(seconds) + 1, 10)
+        ] if samples else [],
     })
     print(json.dumps(report, indent=1))
     return process.returncode

@@ -28,6 +28,10 @@ function scene() {
     listener: new Listener(),
     accent: new THREE.Color(),
     accentLean: 0.25,
+    auroraLean: 0,
+    aurora: 1,
+    bubbles: 1,
+    response: 1,
     stage: null,
     lean: { x: 0, y: 0 },
     quality: 0,
@@ -75,4 +79,22 @@ Deno.test("a click pops the bubble under the pointer, and a beat pops a few", ()
   frame.beat = 1;
   bubbles.update(frame, null);
   assert(pops >= 2 && pops <= 5, `${pops} pops after a beat`);
+});
+
+Deno.test("fewer bubbles fade out over a moment rather than vanishing, and come back the same way", () => {
+  const { bubbles, frame } = scene();
+  bubbles.update(frame, null);
+  const all = bubbles.object.count;
+
+  frame.bubbles = 0.45;
+  bubbles.update(frame, null);
+  assert(bubbles.object.count === all, `${bubbles.object.count} drawn the frame after, of ${all}`);
+
+  for (let i = 0; i < 120; i++) bubbles.update(frame, null);
+  const few = bubbles.object.count;
+  assert(few < all * 0.6, `${few} still drawn of ${all} after two seconds`);
+
+  frame.bubbles = 1;
+  bubbles.update(frame, null);
+  assert(bubbles.object.count > few, "the ones coming back are drawn at once, faint");
 });

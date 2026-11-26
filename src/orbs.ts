@@ -8,6 +8,7 @@
 
 import type * as THREE from "three/webgpu";
 
+import { orbReachAt, orbScaleAt } from "./compose.ts";
 import type { Glass } from "./glass.ts";
 import type { Sky } from "./sky.ts";
 import type { Frame, Three } from "./types.ts";
@@ -97,7 +98,7 @@ export class Orbs {
       const w = h * camera.aspect;
 
       // A tall narrow picture pulls them in toward the middle.
-      const reach = camera.aspect < 1 ? 0.7 : 1;
+      const reach = orbReachAt(camera.aspect);
       const bob = Math.sin(f.elapsed * orb.drift * 3 + i * 2.1);
       mesh.position.set(
         orb.x * w * reach + Math.sin(f.elapsed * orb.drift + i) * 0.25,
@@ -106,7 +107,7 @@ export class Orbs {
       );
 
       const swell = i === 0 ? 1 + f.bass * 0.09 + f.beat * 0.03 : 1 + f.bass * 0.03;
-      const radius = orb.radius * swell * (camera.aspect < 1 ? 0.8 : 1);
+      const radius = orb.radius * swell * orbScaleAt(camera.aspect);
       mesh.scale.setScalar(radius);
 
       // How big it shows, in picture units across and down, for the lens.

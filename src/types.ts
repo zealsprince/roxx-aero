@@ -25,6 +25,14 @@ export interface Frame {
   /** The app's accent, or the cover's colour under song theming, and how far to lean toward it. */
   accent: THREE.Color;
   accentLean: number;
+  /** How far the aurora leans toward the accent: only a cool accent moves it. */
+  auroraLean: number;
+  /** How much aurora shows, 0 to 1, eased: the Aurora setting, at night or always. */
+  aurora: number;
+  /** How many bubbles, against the scene's own count: the Bubbles setting, eased. */
+  bubbles: number;
+  /** How strongly the scene answers the music, 1 as it was made: the Calm to Lively setting, eased. */
+  response: number;
   /** The solid colour around the pane, when rox names one. */
   stage: THREE.Color | null;
   /** The pointer, -1 to 1 from the picture's centre, eased: where the camera leans. */

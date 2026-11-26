@@ -11,6 +11,7 @@
 
 import type * as THREE from "three/webgpu";
 
+import { horizonAt } from "./compose.ts";
 import { AURORA, DAY, NIGHT, type Scheme } from "./palette.ts";
 import type { Frame, Three } from "./types.ts";
 import { WIDTH } from "./listen.ts";
@@ -335,7 +336,7 @@ export class Sky {
     const n = f.night;
 
     u.aspect.value = f.aspect;
-    u.horizon.value = f.aspect < 1 ? 0.72 : f.aspect < 1.5 ? 0.68 : 0.66;
+    u.horizon.value = horizonAt(f.aspect);
     u.time.value = f.elapsed;
     u.bass.value = f.bass;
     u.high.value = f.high;
@@ -381,11 +382,12 @@ export class Sky {
     u.rays.value = (0.06 + f.level * 0.22 + f.beat * 0.05) * (1 - 0.75 * n);
     u.rayTint.value.setRGB(1, 0.98, 0.9).lerp(new this.#three.Color(0.55, 0.85, 1), n);
 
-    // The aurora: light in the day, strong at night, a touch brighter with the mids.
-    u.auroraA.value = (0.95 + 0.25 * n) * (0.85 + f.mid * 0.4);
-    u.auroraB.value = (0.75 + 0.25 * n) * (0.85 + f.mid * 0.4);
+    // The aurora: light in the day, strong at night, a touch brighter with
+    // the mids, and as much of it as the Aurora setting shows.
+    u.auroraA.value = (0.95 + 0.25 * n) * (0.85 + f.mid * 0.4) * f.aurora;
+    u.auroraB.value = (0.75 + 0.25 * n) * (0.85 + f.mid * 0.4) * f.aurora;
     const lean = (target: THREE.Color[], from: readonly string[]) =>
-      target.forEach((c, i) => c.set(from[i]).lerp(f.accent, f.accentLean));
+      target.forEach((c, i) => c.set(from[i]).lerp(f.accent, f.auroraLean));
     lean(u.green.map((g) => g.value), AURORA.green);
     lean(u.cyan.map((g) => g.value), AURORA.cyan);
 
