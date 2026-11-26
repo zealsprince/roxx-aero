@@ -1,0 +1,27 @@
+{
+  "imports": {
+    "three": "npm:three@0.187.0",
+    "three/": "npm:/three@0.187.0/",
+    "@types/three": "npm:@types/three@0.187.0"
+  },
+  "nodeModulesDir": "auto",
+  "tasks": {
+    "package": "deno run --allow-read --allow-write=dist,.cache --allow-run=deno --allow-env vendor/rox-three/tools/package.ts src/aero.ts --id roxr-aero",
+    "preview": "deno run --allow-read --allow-write=frames --allow-run=ffmpeg --allow-env --deny-net --v8-flags=--expose-gc vendor/rox-three/preview/headless.ts src/aero.ts",
+    "tones": "deno run --allow-read --allow-write=.cache,frames --allow-run=ffmpeg --allow-env tools/tones.ts",
+    "vendor": "deno run --allow-read --allow-write=vendor tools/vendor.ts",
+    "check": "deno check src/ tools/ tests/ vendor/",
+    "test": "deno test --allow-read tests/",
+    "costs": "deno run --allow-read --allow-write=dist,.cache --allow-run=deno,python3 --allow-env tools/costs.ts"
+  },
+  "fmt": {
+    "lineWidth": 110,
+    "proseWrap": "preserve"
+  },
+  "exclude": [
+    "dist/",
+    "frames/",
+    ".cache/",
+    "node_modules/"
+  ]
+}
