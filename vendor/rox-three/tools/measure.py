@@ -14,12 +14,14 @@ readback buffers stayed put, and with --set whether the change got through.
         --seconds 30 --spectrum --palette dist/rox-three-field
     python3 tools/measure.py --standin ../rox/examples/renderers/standin.py \\
         --seconds 60 --size 1280x720 --frames 1920x1080 --resize 640x360,1920x1080 \\
-        --set '{"count":8}' dist/rox-three-bubbles
+        --set count=8@30 dist/rox-three-bubbles
 
 Every argument but --standin goes to the stand-in. ROX_STANDIN can name it
-instead. A package whose manifest says `resizes` is sent the --resize sizes;
+instead. After `--`, tools/drive.py can stand between the stand-in and the
+renderer to send what the stand-in doesn't: this measures the innermost
+process. A package whose manifest says `resizes` is sent the --resize sizes;
 after `--` the stand-in needs --resizes for that. --set is the stand-in's
-own: a JSON object of settings, sent halfway through. Linux only, since it
+own: KEY=VALUE@SECONDS, a setting changed at that time. Linux only, since it
 reads /proc.
 """
 
@@ -61,6 +63,18 @@ def child_of(pid):
         return int(found[0]) if found else None
     except OSError:
         return None
+
+
+def leaf_of(pid):
+    """The renderer: the stand-in's child, or the innermost under it when
+    something sits between them, as tools/drive.py does."""
+    found = child_of(pid)
+    while found is not None:
+        inner = child_of(found)
+        if inner is None:
+            return found
+        found = inner
+    return None
 
 
 def cpu_between(samples, start, end):
@@ -114,7 +128,7 @@ def main():
     samples = []
     renderer = None
     while process.poll() is None:
-        renderer = renderer or child_of(process.pid)
+        renderer = leaf_of(process.pid) or renderer
         if renderer:
             try:
                 cpu, rss = stats(renderer)

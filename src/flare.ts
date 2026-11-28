@@ -25,12 +25,14 @@ export class Flare {
   #strength: THREE.UniformNode<"float", number>;
   #aspect: THREE.UniformNode<"float", number>;
   #lean: THREE.UniformNode<"vec2", THREE.Vector2>;
+  #zoom: THREE.UniformNode<"float", number>;
 
   constructor(three: Three) {
     const { TSL } = three;
     this.#strength = TSL.uniform(0.5);
     this.#aspect = TSL.uniform(16 / 9);
     this.#lean = TSL.uniform(new three.Vector2());
+    this.#zoom = TSL.uniform(1);
     const strength = this.#strength;
     const aspect = this.#aspect;
 
@@ -45,7 +47,8 @@ export class Flare {
     material.vertexNode = TSL.vec4(TSL.positionGeometry.xy, 0, 1);
 
     material.colorNode = TSL.Fn(() => {
-      const uv = TSL.screenUV.add(this.#lean);
+      // Read where the sky is, so the ghosts stay strung from its sun.
+      const uv = TSL.screenUV.sub(0.5).mul(this.#zoom).add(0.5).add(this.#lean);
       const toAspect = (v: THREE.Node<"vec2">) => TSL.vec2(v.x.mul(aspect), v.y);
       const sun = TSL.vec2(SUN_UV.x, SUN_UV.y);
       const centre = TSL.vec2(0.5, 0.5);
@@ -79,7 +82,8 @@ export class Flare {
 
   update(f: Frame): void {
     this.#aspect.value = f.aspect;
-    this.#lean.value.set(f.lean.x * 0.012, f.lean.y * 0.008);
+    this.#lean.value.set(f.lean.x * 0.012 - f.view.yaw * 0.12, f.lean.y * 0.008 - f.view.pitch * 0.18);
+    this.#zoom.value = 1 + (f.view.zoom - 1) * 0.35;
     const level = (0.35 + f.level * 0.35 + f.beat * 0.25) * (1 - 0.8 * f.night);
     this.#strength.value = f.quality >= 2 ? 0 : level;
   }

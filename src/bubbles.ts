@@ -9,7 +9,8 @@
 // it hears swells it, brightens its film and makes it wobble, so a melody
 // runs through them across the picture. A beat pops a few small ones into
 // sparkles and sends new ones up from the water. The pointer pushes them
-// aside, and a click pops the one under it.
+// aside, a press pops the one under it, a click on the sky blows a new one
+// there, and a drag carries the ones near its path along with it.
 
 import type * as THREE from "three/webgpu";
 
@@ -26,6 +27,22 @@ const COUNT_AT = [64, 44, 28];
 const PRESENCE_RATE = 1.2;
 /** How far a pointer pushes, as a fraction of the picture's height. */
 const PUSH_RADIUS = 0.22;
+/** How far round a drag's path the air moves with it, as a fraction of the picture's height. */
+const STIR_RADIUS = 0.3;
+/** How much of a drag's speed the air near it takes up, and how long it keeps it, to 1/e in seconds. */
+const STIR_GRIP = 0.55;
+/** Seconds a blown bubble takes to grow from a bead to its size. */
+const BLOW_GROW = 0.6;
+
+/**
+ * The pointer as the bubbles feel it, in the picture's -1 to 1 with y up:
+ * where it is, or null off the picture, and how far a held left drag moved
+ * it this frame, or null with none.
+ */
+export interface Touch {
+  at: { x: number; y: number } | null;
+  stir: { x: number; y: number } | null;
+}
 
 interface Bubble {
   x: number;
@@ -41,6 +58,8 @@ interface Bubble {
   pushY: number;
   /** Seconds since it popped, or -1 while it's whole. */
   popped: number;
+  /** Seconds since a click blew it, or -1 for one that rose from the water. */
+  born: number;
 }
 
 export type PopHandler = (x: number, y: number, z: number, radius: number) => void;
@@ -59,7 +78,7 @@ export class Bubbles {
   #position: THREE.InstancedBufferAttribute;
   #look: THREE.InstancedBufferAttribute;
   #seed = 7;
-  #wasDown = false;
+  #active = 0;
   /** How much of each bubble shows, 0 to 1: a count that changes fades bubbles in and out rather than popping them. */
   #presence = new Float32Array(MAX);
   #begun = false;
@@ -157,7 +176,7 @@ export class Bubbles {
   }
 
   /** Bubbles the frame wants, by quality, how wide the picture is and the Bubbles setting. */
-  #active(f: Frame): number {
+  #count(f: Frame): number {
     const wide = Math.min(Math.max(f.aspect / (16 / 9), 0.55), 1.25);
     return Math.min(Math.round(COUNT_AT[f.quality] * wide * f.bubbles), MAX);
   }
@@ -194,8 +213,55 @@ export class Bubbles {
       pushX: 0,
       pushY: 0,
       popped: -1,
+      born: -1,
     });
     return bubble;
+  }
+
+  /** The nearest whole bubble under a point on the picture, -1 to 1 with y up, or null. */
+  #under(at: { x: number; y: number }): Bubble | null {
+    let best: Bubble | null = null;
+    for (const b of this.#bubbles.slice(0, this.#active)) {
+      if (b.popped >= 0) continue;
+      const p = this.#project(b);
+      const [h] = this.#half(b.z);
+      const reach = (b.radius / h) * 1.3;
+      const d = Math.hypot((p.x - at.x) * this.#camera.aspect, p.y - at.y);
+      if (d < reach && (best === null || b.z > best.z)) best = b;
+    }
+    return best;
+  }
+
+  /** Pops the bubble under a point on the picture, as a press does. Answers whether one was there. */
+  popAt(at: { x: number; y: number }): boolean {
+    const hit = this.#under(at);
+    if (hit !== null) this.#pop(hit);
+    return hit !== null;
+  }
+
+  /**
+   * Blows a small bubble at a point on the picture, as a click on the sky
+   * does: it takes the place of the shown bubble highest out of sight, or
+   * failing that the highest, so the count holds.
+   */
+  blow(at: { x: number; y: number }): void {
+    const shown = this.#bubbles.slice(0, this.#active).filter((b) => b.popped < 0);
+    if (shown.length === 0) return;
+
+    const b = shown.reduce((
+      high,
+      next,
+    ) => (next.y / this.#half(next.z)[0] > high.y / this.#half(high.z)[0] ? next : high));
+    this.#spawn(false, b);
+
+    // Just in front of the middle of the scene, where it's sharp.
+    b.z = 1 + this.#random() * 1.5;
+    const [h, w] = this.#half(b.z);
+    b.x = at.x * w;
+    b.y = at.y * h;
+    b.radius = 0.15 + 0.1 * this.#random();
+    b.rise = 0.12 + this.#random() * 0.06;
+    b.born = 0;
   }
 
   /** Pops `n` of the smaller bubbles that are on show. */
@@ -225,8 +291,9 @@ export class Bubbles {
     return this.#point;
   }
 
-  update(f: Frame, pointer: { x: number; y: number; down: boolean } | null): void {
-    const active = this.#active(f);
+  update(f: Frame, touch: Touch): void {
+    const active = this.#count(f);
+    this.#active = active;
     this.singing.length = 0;
 
     // The first frame shows its bubbles at once. After it, a bubble past
@@ -241,23 +308,8 @@ export class Bubbles {
       if (presence[i] > 0) shown = i + 1;
     }
     const calm = f.playing ? 0.55 + f.level * 0.7 : 0.4;
-
-    // A click pops the bubble under the pointer, the nearest one in front.
-    const pressed = pointer?.down === true && !this.#wasDown;
-    this.#wasDown = pointer?.down === true;
-    const at = pointer ? { x: pointer.x * 2 - 1, y: 1 - pointer.y * 2 } : null;
-    if (pressed && at !== null) {
-      let best: Bubble | null = null;
-      for (const b of this.#bubbles.slice(0, active)) {
-        if (b.popped >= 0) continue;
-        const p = this.#project(b);
-        const [h] = this.#half(b.z);
-        const reach = (b.radius / h) * 1.3;
-        const d = Math.hypot((p.x - at.x) * this.#camera.aspect, p.y - at.y);
-        if (d < reach && (best === null || b.z > best.z)) best = b;
-      }
-      if (best !== null) this.#pop(best);
-    }
+    const at = touch.at;
+    const stir = touch.stir;
 
     // A beat pops a few of the small ones and sends new ones up.
     if (f.hit && f.beat > 0.3) {
@@ -289,11 +341,28 @@ export class Bubbles {
         const dy = p.y - at.y;
         const d = Math.hypot(dx, dy);
         if (d < PUSH_RADIUS * 2 && d > 1e-4) {
-          const push = (1 - d / (PUSH_RADIUS * 2)) ** 2 * 3 * h;
+          // A bubble just blown is under the pointer that blew it, so it
+          // lets it be until it has risen clear.
+          const settled = b.born >= 0 ? Math.min(b.born / 2, 1) : 1;
+          const push = (1 - d / (PUSH_RADIUS * 2)) ** 2 * 3 * h * settled;
           b.pushX += (dx / d) * push * f.dt;
           b.pushY += (dy / d) * push * f.dt;
         }
       }
+
+      // A drag carries the air near its path, and the bubble in it, along
+      // the way the pointer went: as if through air, so it lags and drifts on.
+      if (stir !== null && at !== null && f.dt > 0) {
+        const d = Math.hypot((p.x - at.x) * this.#camera.aspect, p.y - at.y);
+        if (d < STIR_RADIUS) {
+          const share = (1 - d / STIR_RADIUS) ** 2 * STIR_GRIP;
+          const [, w] = this.#half(b.z);
+          b.pushX += ((stir.x * w) / f.dt - b.pushX) * share * Math.min(f.dt * 8, 1);
+          b.pushY += ((stir.y * h) / f.dt - b.pushY) * share * Math.min(f.dt * 8, 1);
+        }
+      }
+      if (b.born >= 0) b.born += f.dt;
+
       b.pushX *= Math.exp(-f.dt * 1.5);
       b.pushY *= Math.exp(-f.dt * 1.5);
       b.x += b.pushX * f.dt;
@@ -306,7 +375,9 @@ export class Bubbles {
       b.heard += (target - b.heard) * Math.min(f.dt * (target > b.heard ? 18 : 4), 1);
       if (was < 0.5 && b.heard >= 0.5) this.singing.push(i);
 
-      if (b.y - b.radius > h || Math.abs(b.x) > w * 1.3) this.#spawn(false, b);
+      // Off the top, or carried out past a side by the pointer: back up from
+      // the water, so a drag never leaves the scene thinned out of sight.
+      if (b.y - b.radius > h || Math.abs(b.x) - b.radius > w * 1.02) this.#spawn(false, b);
     }
 
     // Far to near, so each veils the ones behind it. A bubble faded out
@@ -322,7 +393,9 @@ export class Bubbles {
       const b = this.#bubbles[index];
       const swell = 1 + b.heard * 0.55 + (b.radius > 0.5 ? f.bass * 0.06 : 0);
       const popping = b.popped >= 0 ? 1 + b.popped * 1.2 : 1;
-      position.set([b.x, b.y, b.z, b.radius * 2 * swell * popping], slot * 4);
+      const grown = b.born >= 0 ? Math.min(b.born / BLOW_GROW, 1) : 1;
+      const growing = 0.25 + 0.75 * grown * grown * (3 - 2 * grown);
+      position.set([b.x, b.y, b.z, b.radius * 2 * swell * popping * growing], slot * 4);
 
       const blur = Math.min(Math.abs(b.z - 0.5) / 6.5, 1) ** 1.3;
       const fade = (b.popped >= 0 ? Math.max(1 - b.popped / 0.18, 0) : 1) * presence[index];

@@ -19,8 +19,9 @@ import {
   Range,
 } from "./signals.ts";
 import { changedKeys, type Setting, type SettingValue, valuesFor } from "./settings.ts";
+import { PointerState } from "./pointer.ts";
 import { mean, peak, SpectrumState } from "./spectrum.ts";
-import type { Palette, Pointer, Rox, RoxSignal, Three } from "./visual.ts";
+import type { Palette, Rox, RoxSignal, Three } from "./visual.ts";
 import type { Message, PaletteLine, PoolEntry } from "./wire.ts";
 
 /** A pulse from rox this high, jumping up, counts as its onset firing. */
@@ -54,8 +55,13 @@ const SPECTRUM_BANDS = [
 ] as const;
 /** The host's beat listens to the kick's range, a little wider than the bass band. */
 const SPECTRUM_KICK = [logBin(40), logBin(160)] as const;
-/** A palette change eases over this many seconds, so a theme switch doesn't snap. */
-const PALETTE_EASE = 0.6;
+/**
+ * A palette change eases over this many seconds, as rox's own fade does
+ * (`EASE_SECS` in rox-design). rox sends the colours once, as they'll be when
+ * its fade lands, and doesn't say how long it takes: a look can set its own
+ * `theme_ease`, as Aero's 0.6 s does, so this is the default's pace.
+ */
+export const PALETTE_EASE = 0.35;
 
 /** rox's dark theme, the palette until a `palette` line says otherwise. */
 export const DEFAULT_PALETTE: PaletteLine = {
@@ -73,6 +79,8 @@ export const DEFAULT_PALETTE: PaletteLine = {
 
 const EASED_KEYS = ["background", "surface", "text", "muted", "accent", "highlight"] as const;
 const OPTIONAL_KEYS = ["stage", "artPrimary", "artSecondary"] as const;
+type Key = typeof EASED_KEYS[number] | typeof OPTIONAL_KEYS[number] | "ground";
+const KEYS: readonly Key[] = [...EASED_KEYS, ...OPTIONAL_KEYS, "ground"];
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -118,24 +126,39 @@ export class RoxState {
   #total = 0;
   #totalFrom: number | null = null;
 
-  #pressed = false;
+  #pointer: PointerState;
 
   #declared: readonly Setting[] = [];
   #settings: Record<string, SettingValue> = {};
   /** Keys changed since the host last asked, for the visual's `settings` hook. */
   #changed = new Set<string>();
 
-  #paletteFrom: Record<string, THREE.Color>;
-  #paletteTo: Record<string, THREE.Color>;
+  #paletteFrom: Record<Key, THREE.Color>;
+  #paletteTo: Record<Key, THREE.Color>;
+  /** The one colour each optional key wears while rox names it, so a visual can hold on to it. */
+  #optional: Record<typeof OPTIONAL_KEYS[number], THREE.Color>;
+  #darkFrom = 1;
   #paletteAt = PALETTE_EASE;
 
   constructor(three: Three, width: number, height: number) {
     this.#three = three;
 
-    const colours = (line: PaletteLine) =>
-      Object.fromEntries(EASED_KEYS.map((key) => [key, new three.Color(line[key])]));
-    this.#paletteFrom = colours(DEFAULT_PALETTE);
-    this.#paletteTo = colours(DEFAULT_PALETTE);
+    const colours = () =>
+      Object.fromEntries(KEYS.map((key) => [key, new three.Color(DEFAULT_PALETTE.background)])) as Record<
+        Key,
+        THREE.Color
+      >;
+    this.#paletteFrom = colours();
+    this.#paletteTo = colours();
+    this.#optional = {
+      stage: new three.Color(),
+      artPrimary: new three.Color(),
+      artSecondary: new three.Color(),
+    };
+    for (const key of EASED_KEYS) {
+      this.#paletteFrom[key].set(DEFAULT_PALETTE[key]);
+      this.#paletteTo[key].set(DEFAULT_PALETTE[key]);
+    }
 
     const palette: MutablePalette = {
       background: new three.Color(DEFAULT_PALETTE.background),
@@ -145,10 +168,13 @@ export class RoxState {
       accent: new three.Color(DEFAULT_PALETTE.accent),
       highlight: new three.Color(DEFAULT_PALETTE.highlight),
       stage: null,
+      ground: new three.Color(DEFAULT_PALETTE.background),
       artPrimary: null,
       artSecondary: null,
       dark: true,
+      darkness: 1,
     };
+    this.#pointer = new PointerState(three);
 
     this.#out = {
       bass: 0,
@@ -165,7 +191,7 @@ export class RoxState {
       palette,
       cover: null,
       spectrum: null,
-      pointer: null,
+      pointer: this.#pointer,
       width,
       height,
       settings: this.#settings,
@@ -231,7 +257,7 @@ export class RoxState {
         break;
 
       case "pointer":
-        this.#pointer(message.kind, message.x, message.y);
+        this.#pointer.take(message.kind, message.x, message.y, message.button, message.dx, message.dy);
         break;
 
       case "palette":
@@ -358,6 +384,7 @@ export class RoxState {
     out.phase = this.#kinds.some((kind) => kind.is === "total") ? this.#total : this.#played;
 
     this.#stepPalette(dt);
+    this.#pointer.step(out.width / Math.max(out.height, 1));
 
     return out;
   }
@@ -432,36 +459,38 @@ export class RoxState {
     this.#quiet = 0;
   }
 
-  #pointer(kind: string, x: number | null, y: number | null): void {
-    if (kind === "leave") {
-      this.#out.pointer = null;
-      this.#pressed = false;
-      return;
-    }
-
-    if (kind === "down") this.#pressed = true;
-    if (kind === "up") this.#pressed = false;
-
-    const at = x !== null && y !== null ? { x: clamp01(x), y: clamp01(y) } : this.#out.pointer;
-    if (at !== null) this.#out.pointer = { x: at.x, y: at.y, down: this.#pressed } as Pointer;
-  }
-
   #palette(line: PaletteLine): void {
     const palette = this.#out.palette as MutablePalette;
-    const three = this.#three;
+    const from = this.#paletteFrom;
+    const to = this.#paletteTo;
 
     // A change mid-ease starts from wherever the colours are now.
     for (const key of EASED_KEYS) {
-      this.#paletteFrom[key].copy(palette[key]);
-      if (HEX.test(line[key])) this.#paletteTo[key].set(line[key]);
+      from[key].copy(palette[key]);
+      if (HEX.test(line[key])) to[key].set(line[key]);
     }
-    this.#paletteAt = 0;
 
+    // An optional colour that comes eases in from what it stands beside:
+    // the stage from the ground it replaces, a cover's colour from the
+    // accent. One that goes is gone at once, and the ground eases on.
     for (const key of OPTIONAL_KEYS) {
       const hex = line[key];
-      palette[key] = hex !== null && HEX.test(hex) ? new three.Color(hex) : null;
+      if (hex === null || !HEX.test(hex)) {
+        palette[key] = null;
+        continue;
+      }
+
+      from[key].copy(palette[key] ?? (key === "stage" ? palette.ground : palette.accent));
+      to[key].set(hex);
+      palette[key] = this.#optional[key].copy(from[key]);
     }
+
+    from.ground.copy(palette.ground);
+    to.ground.copy(palette.stage !== null ? to.stage : to.background);
+
     palette.dark = line.dark;
+    this.#darkFrom = palette.darkness;
+    this.#paletteAt = 0;
   }
 
   #stepPalette(dt: number): void {
@@ -472,9 +501,13 @@ export class RoxState {
     const eased = t * t * (3 - 2 * t);
 
     const palette = this.#out.palette as MutablePalette;
-    for (const key of EASED_KEYS) {
+    for (const key of [...EASED_KEYS, "ground"] as const) {
       palette[key].lerpColors(this.#paletteFrom[key], this.#paletteTo[key], eased);
     }
+    for (const key of OPTIONAL_KEYS) {
+      palette[key]?.lerpColors(this.#paletteFrom[key], this.#paletteTo[key], eased);
+    }
+    palette.darkness = this.#darkFrom + ((palette.dark ? 1 : 0) - this.#darkFrom) * eased;
   }
 
   #newCover(): THREE.DataTexture {

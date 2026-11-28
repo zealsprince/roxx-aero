@@ -19,6 +19,7 @@ import { rowsFromDb } from "../src/spectrum.ts";
 import { Stage } from "../src/stage.ts";
 import type { Manifest, Visual, VisualScene } from "../src/visual.ts";
 import { COVER_NAMES, coverFromFile, generatedCover } from "./covers.ts";
+import { gestures } from "./gestures.ts";
 import { PALETTES } from "./palettes.ts";
 import { synth } from "./synth.ts";
 import { command } from "../tools/spawn.ts";
@@ -43,7 +44,8 @@ const USAGE = `usage: deno task preview <visual.ts> [audio file] [options]
   --cover WHAT        ${COVER_NAMES.join(", ")}, an image, or an audio file's own cover
   --cover-at S        when the cover arrives (0)
   --spectrum WHEN     on, off, or as the visual's manifest asks (manifest)
-  --pointer EVENTS    pointer events: X,Y@S moves there, X,Y@S! clicks there, leave@S
+  --pointer EVENTS    pointer gestures, ;-separated: hover@S=X,Y, click@S=X,Y[,BUTTON],
+                      drag@S=X,Y,X2,Y2,SECONDS[,BUTTON], scroll@S=X,Y,LINES, leave@S
   --resize WxH@S,..   draw at another size from those seconds on, as rox's size line asks
   --set KEY=VALUE     a setting the manifest declares, from the start; KEY=VALUE@S changes
                       it at S seconds, as a settings line does. Repeat it for more
@@ -100,15 +102,9 @@ const switches = (options.switch?.split(",") ?? []).map((part) => {
   return { palette, frame: Math.round(Number(when) * RATE) };
 });
 
-type PointerEvent = { frame: number; x: number | null; y: number | null; click: boolean };
-const pointerEvents: PointerEvent[] = (options.pointer?.split(";").filter(Boolean) ?? []).map((part) => {
-  const [where, when] = part.split("@");
-  const click = when.endsWith("!");
-  const frame = Math.round(Number(when.replace("!", "")) * RATE);
-  if (where === "leave") return { frame, x: null, y: null, click: false };
-  const [x, y] = where.split(",").map(Number);
-  return { frame, x, y, click };
-});
+const read = gestures(options.pointer ?? "");
+if (typeof read === "string") fail(`--pointer ${read}`);
+const pointerEvents = read.map((g) => ({ ...g, frame: Math.round(g.at * RATE) }));
 
 const sizeOf = (text: string): [number, number] => {
   const [w, h] = text.split("x").map(Number);
@@ -310,13 +306,7 @@ for (let i = 0; i < total; i++) {
     if (change.frame === i) state.take({ type: "palette", palette: PALETTES[change.palette] });
   }
   for (const event of pointerEvents) {
-    if (event.frame === i) {
-      const kind = event.x === null ? "leave" : event.click ? "down" : "move";
-      state.take({ type: "pointer", kind, x: event.x, y: event.y, button: event.click ? "left" : null });
-    }
-    if (event.click && event.frame + 6 === i) {
-      state.take({ type: "pointer", kind: "up", x: event.x, y: event.y, button: "left" });
-    }
+    if (event.frame === i) state.take({ type: "pointer", ...event });
   }
   if (cover !== null && Math.abs(t - Number(options["cover-at"])) < dt / 2) state.cover(cover);
 
@@ -344,7 +334,7 @@ for (let i = 0; i < total; i++) {
   // host but for the copy into the slot.
   const before = performance.now();
   state.step(dt);
-  scene.update?.(dt);
+  stage.update(state.rox, dt);
   stage.render();
   cpu += performance.now() - before;
 

@@ -6,7 +6,7 @@
 import type * as THREE from "three/webgpu";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 
-import type { Three, VisualScene } from "./visual.ts";
+import type { Rox, Three, VisualScene } from "./visual.ts";
 
 /** Multisampling for the scene's pass. 4 is what WebGPU guarantees. */
 const SAMPLES = 4;
@@ -58,6 +58,15 @@ export class Stage {
     }
   }
 
+  /**
+   * Moves the visual on by `dt`, for the frame about to be drawn: its orbit
+   * takes the pointer first, so the visual's update can see a drag in hand.
+   */
+  update(rox: Rox, dt: number): void {
+    this.visual.orbit?.update(rox, dt);
+    this.visual.update?.(dt);
+  }
+
   /** Draws one frame into the renderer's current render target, or the canvas when there is none. */
   render(): void {
     const visual = this.visual;
@@ -72,6 +81,10 @@ export class Stage {
       this.#bloom.threshold.value = visual.bloom.threshold;
     }
 
+    // The orbit turns the camera for the draw alone, so the visual's next
+    // update finds it as it left it.
+    visual.orbit?.apply();
     this.#pipeline.render();
+    visual.orbit?.restore();
   }
 }

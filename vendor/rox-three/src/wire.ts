@@ -72,6 +72,9 @@ export type Message =
     x: number | null;
     y: number | null;
     button: string | null;
+    /** A scroll's lines across and down. 0 on anything else. */
+    dx: number;
+    dy: number;
   }
   | { type: "palette"; palette: PaletteLine }
   | { type: "cover"; seq: number | null }
@@ -167,6 +170,8 @@ export function parse(line: string): Message {
       x: num(json.pointer.x),
       y: num(json.pointer.y),
       button: str(json.pointer.button),
+      dx: num(json.pointer.dx) ?? 0,
+      dy: num(json.pointer.dy) ?? 0,
     };
   }
 

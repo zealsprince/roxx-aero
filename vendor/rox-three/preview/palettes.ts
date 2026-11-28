@@ -5,6 +5,73 @@ import { DEFAULT_PALETTE } from "../src/rox.ts";
 
 export const PALETTES: Record<string, PaletteLine> = {
   dark: { ...DEFAULT_PALETTE, stage: "#121212" },
+  // rox's stock light theme (`Palette::light` in rox-design), as a Renderer
+  // panel at full Surface Opacity sends it.
+  light: {
+    background: "#ededed",
+    surface: "#e7e7e7",
+    text: "#3f3f3f",
+    muted: "#7f7f7f",
+    accent: "#b07d00",
+    highlight: "#1f1f1f",
+    dark: false,
+    stage: "#ededed",
+    artPrimary: null,
+    artSecondary: null,
+  },
+  // Song theming's palettes for four solid covers, navy #16255e, wine
+  // #6b1532, pale pink #f6c9d6 and cream #f4e7c6, as rox 2's palette lines
+  // carried them to a Renderer panel over rox's dark theme (2026-11-27). rox
+  // sent the untinted theme's #121212 as the stage beside each, which is left
+  // out here.
+  navy: {
+    background: "#0b1121",
+    surface: "#111728",
+    text: "#b6c0d7",
+    muted: "#778096",
+    accent: "#a9c2ff",
+    highlight: "#bdd1ff",
+    dark: true,
+    stage: null,
+    artPrimary: "#16275d",
+    artSecondary: null,
+  },
+  wine: {
+    background: "#21090f",
+    surface: "#280f15",
+    text: "#d9b6bc",
+    muted: "#97767c",
+    accent: "#ffa6b9",
+    highlight: "#ffbcca",
+    dark: true,
+    stage: null,
+    artPrimary: "#6a1532",
+    artSecondary: null,
+  },
+  pink: {
+    background: "#f8e9ec",
+    surface: "#f2e3e6",
+    text: "#483b3e",
+    muted: "#897b7e",
+    accent: "#c66381",
+    highlight: "#261c1e",
+    dark: false,
+    stage: null,
+    artPrimary: "#f4c9d3",
+    artSecondary: null,
+  },
+  cream: {
+    background: "#f1ede1",
+    surface: "#ebe7db",
+    text: "#423f35",
+    muted: "#837f74",
+    accent: "#a68300",
+    highlight: "#221f16",
+    dark: false,
+    stage: null,
+    artPrimary: "#f4e7c5",
+    artSecondary: null,
+  },
   aqua: {
     background: "#e8f4fb",
     surface: "#f6fbfe",

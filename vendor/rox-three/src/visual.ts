@@ -4,8 +4,14 @@
 
 import type * as THREE from "three/webgpu";
 
+import type { Orbit } from "./orbit.ts";
+import type { Pointer } from "./pointer.ts";
+import type { Preview } from "./previews.ts";
 import type { Setting, SettingValue } from "./settings.ts";
 
+export type { Orbit, OrbitOptions } from "./orbit.ts";
+export type { Pointer, PointerButton, PointerEvent } from "./pointer.ts";
+export type { Preview, Shot } from "./previews.ts";
 export type { Setting, SettingsOf, SettingValue } from "./settings.ts";
 
 /** The `three/webgpu` module: every class three has, plus `three.TSL`. */
@@ -26,7 +32,13 @@ export interface RoxSignal {
   readonly peak: number;
 }
 
-/** The theme's colours, in three's working colour space, ready for `material.color.copy()`. */
+/**
+ * The theme's colours, in three's working colour space, ready for
+ * `material.color.copy()`. rox sends a theme's colours once, as they'll be
+ * when its own fade lands, and the host eases every colour here toward them
+ * over the third of a second rox's fade takes, so a visual that reads them
+ * each frame fades with the app.
+ */
 export interface Palette {
   readonly background: THREE.Color;
   readonly surface: THREE.Color;
@@ -34,13 +46,21 @@ export interface Palette {
   readonly muted: THREE.Color;
   readonly accent: THREE.Color;
   readonly highlight: THREE.Color;
-  /** The solid colour around the canvas's items, when rox names one. */
+  /**
+   * The solid colour around the picture, when rox names one: a Renderer
+   * panel's background at full Surface Opacity, a canvas's stage, the
+   * window's floor behind a backdrop while song theming is off.
+   */
   readonly stage: THREE.Color | null;
+  /** What the picture sits on: `stage` when rox names one, else `background`. Never null. */
+  readonly ground: THREE.Color;
   /** The cover's two colours, while song theming is on. */
   readonly artPrimary: THREE.Color | null;
   readonly artSecondary: THREE.Color | null;
-  /** True when the background wants light text over it. */
+  /** True when the background wants light text over it, as rox last said. */
   readonly dark: boolean;
+  /** 0 for a light theme to 1 for a dark one, eased with the colours, for a scene that turns with the theme. */
+  readonly darkness: number;
 }
 
 /**
@@ -60,14 +80,6 @@ export interface RoxSpectrum {
    * `u = (bin + 0.5) / 512`. Updated in place.
    */
   readonly texture: THREE.DataTexture;
-}
-
-export interface Pointer {
-  /** 0 to 1 across the picture from its left. */
-  readonly x: number;
-  /** 0 to 1 down the picture from its top. */
-  readonly y: number;
-  readonly down: boolean;
 }
 
 /** The values a visual's settings hold when nothing narrower is known. */
@@ -102,8 +114,12 @@ export interface Rox<S = Settings> {
   readonly cover: THREE.DataTexture | null;
   /** The music's spectrum, or null when rox lent none: an older rox, or a manifest without `spectrum: true`. */
   readonly spectrum: RoxSpectrum | null;
-  /** The pointer over the picture, or null when it's elsewhere. */
-  readonly pointer: Pointer | null;
+  /**
+   * The pointer: where it is, whether it's over the picture, which buttons
+   * are held, and this frame's presses, releases, clicks, drags and scroll.
+   * rox never sends it to a backdrop, and then `over` stays false.
+   */
+  readonly pointer: Pointer;
   /** The picture's size in pixels. It changes when rox resizes the target: read it every frame, or in `resize`. */
   readonly width: number;
   readonly height: number;
@@ -143,6 +159,12 @@ export interface VisualScene<S = Settings> {
   toneMapping?: THREE.ToneMapping;
   /** The exposure the tone mapping uses, 1 when left out. */
   exposure?: number;
+  /**
+   * Middle or right drag turns `camera` round a target and scroll moves it
+   * in and out, within the limits it was made with. Leave it out and the
+   * pointer only does what `update` makes of it.
+   */
+  orbit?: Orbit;
   /**
    * Called after the picture changes size, before the next `update`, with
    * `rox.width` and `rox.height` already the new size. The host has resized
@@ -184,4 +206,11 @@ export interface Manifest {
   resizes?: boolean;
   /** What a render target lets the user set for this visual, read in `rox.settings`. */
   settings?: readonly Setting[];
+  /**
+   * Up to six pictures of the visual for its Renderers row, its enable card
+   * and rox's viewer. Each `file` is a path from the visual's own file; the
+   * package carries it as `previews/<its name>`. `deno task shoot` makes the
+   * ones with a `shot`.
+   */
+  previews?: readonly Preview[];
 }

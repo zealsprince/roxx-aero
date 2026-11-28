@@ -37,6 +37,16 @@ export interface Frame {
   stage: THREE.Color | null;
   /** The pointer, -1 to 1 from the picture's centre, eased: where the camera leans. */
   lean: { x: number; y: number };
+  /** The window's colour, its hue and saturation, and how colourful it is, 0 for a grey. */
+  groundHue: { h: number; s: number };
+  groundWeight: number;
+  /** The orbit's turn in radians and its zoom, eased, for the parts drawn flat. */
+  view: { yaw: number; pitch: number; zoom: number };
+  /**
+   * The pointer as the sky reads it: where it is, 0 to 1 on the sky, how
+   * much it shows, 0 to 1, eased in and out, and how hard a drag stirs.
+   */
+  hand: { x: number; y: number; amount: number; stir: number };
   /** 0 is everything, higher draws less. */
   quality: number;
 }

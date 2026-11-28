@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 
 import type { Manifest } from "../src/visual.ts";
 import { badManifest, BUNDLE, LAUNCHER, pluginJson } from "./manifest.ts";
+import { checkPicture, packagedName } from "./previews.ts";
 import { command } from "./spawn.ts";
 
 /** The ROX_ names the host reads, and all the environment it's granted. */
@@ -134,8 +135,35 @@ exec deno run \\
 await Deno.writeTextFile(`${out}/bin/${LAUNCHER}`, launcher);
 await Deno.chmod(`${out}/bin/${LAUNCHER}`, 0o755);
 
+// Each preview is read from beside the visual and checked as rox's packer
+// checks it, then copied under the name plugin.json gives it.
+const pictures: string[] = [];
+for (const preview of manifest.previews ?? []) {
+  const from = new URL(preview.file, pathToFileURL(visualPath));
+  const name = packagedName(preview.file);
+
+  let data: Uint8Array;
+  try {
+    data = await Deno.readFile(from);
+  } catch {
+    console.error(`${given}: no preview at ${from.pathname}: deno task shoot makes the ones with a shot`);
+    Deno.exit(2);
+  }
+
+  const picture = checkPicture(name, data);
+  if (typeof picture === "string") {
+    console.error(`${given}: rox would refuse this preview: ${picture}`);
+    Deno.exit(2);
+  }
+
+  await Deno.mkdir(`${out}/previews`, { recursive: true });
+  await Deno.writeFile(`${out}/${name}`, data);
+  pictures.push(`${name} (${picture.width}x${picture.height}, ${(data.length / 1024).toFixed(0)} KB)`);
+}
+
 const plugin = pluginJson({ id, version: options.version, author: options.author, manifest });
 await Deno.writeTextFile(`${out}/plugin.json`, JSON.stringify(plugin, null, 2) + "\n");
 
 const size = (await Deno.stat(`${out}/${BUNDLE}`)).size;
 console.log(`${out}: plugin.json, bin/${LAUNCHER}, ${BUNDLE} (${(size / 1048576).toFixed(1)} MB)`);
+for (const picture of pictures) console.log(`  ${picture}`);

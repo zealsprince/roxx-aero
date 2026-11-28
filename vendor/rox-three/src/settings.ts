@@ -74,7 +74,7 @@ export const VALUE_MAX = 64;
 
 const KEY = /^[a-z][a-z0-9_]*$/;
 /** Control characters and the bidi marks, embeddings, overrides and isolates rox refuses (`misleads`). */
-const MISLEADS = /[\p{Cc}؜‎‏‪-‮⁦-⁩]/u;
+export const MISLEADS = /[\p{Cc}؜‎‏‪-‮⁦-⁩]/u;
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const isObject = (value: unknown): value is Record<string, unknown> =>

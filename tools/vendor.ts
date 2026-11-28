@@ -4,7 +4,8 @@
 //   deno task vendor [path to rox-three]
 //
 // Only what this repo runs is copied: the host and everything it imports,
-// the headless preview, the packager and the stand-in's measuring wrapper.
+// the headless preview, the packager, the shoot tool, and the stand-in's
+// measuring wrapper and the driver that stands between them.
 // The copy is replaced whole, so a file rox-three dropped goes too, and
 // vendor/rox-three/SOURCE records where it came from and a hash of it.
 
@@ -14,10 +15,14 @@ const PICK = [
   "preview/synth.ts",
   "preview/covers.ts",
   "preview/palettes.ts",
+  "preview/gestures.ts",
   "tools/package.ts",
   "tools/manifest.ts",
+  "tools/previews.ts",
+  "tools/shoot.ts",
   "tools/spawn.ts",
   "tools/measure.py",
+  "tools/drive.py",
 ];
 
 const from = (Deno.args[0] ?? "../rox-three").replace(/\/$/, "");

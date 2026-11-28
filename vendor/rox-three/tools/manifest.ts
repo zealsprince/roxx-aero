@@ -4,6 +4,7 @@
 import { DEFAULT_POOL } from "../src/hub.ts";
 import { badSettings, type Setting } from "../src/settings.ts";
 import type { Manifest } from "../src/visual.ts";
+import { badPreviews, previewsJson } from "./previews.ts";
 
 export const BUNDLE = "rox-three.js";
 export const LAUNCHER = "rox-three";
@@ -21,7 +22,7 @@ export function badManifest(manifest: Manifest): string | null {
   if (manifest.resizes !== undefined && typeof manifest.resizes !== "boolean") {
     return "resizes is true or false";
   }
-  return badSettings(manifest.settings);
+  return badSettings(manifest.settings) ?? badPreviews(manifest.previews);
 }
 
 /**
@@ -81,6 +82,9 @@ export function pluginJson({ id, version, author, manifest }: PackageInfo): Reco
     meta: {
       author,
       description: `${manifest.description} Drawn with Three.js under Deno, which has to be on PATH.`,
+      ...(manifest.previews !== undefined && manifest.previews.length > 0
+        ? { previews: previewsJson(manifest.previews) }
+        : {}),
     },
     capabilities: { renderer },
   };

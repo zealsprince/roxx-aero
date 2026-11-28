@@ -2,11 +2,12 @@
 // soft bokeh discs far behind, four-point star glints on the bubbles'
 // highlights when the highs ring, and the sparkles a bubble bursts into.
 // The highs make the dust and bokeh twinkle. Each mote is a camera-facing
-// quad whose shader draws its shape from its kind.
+// quad whose shader draws its shape from its kind. The dust drifts aside
+// from the pointer and rides a drag's air the way the bubbles do.
 
 import type * as THREE from "three/webgpu";
 
-import type { Bubbles } from "./bubbles.ts";
+import type { Bubbles, Touch } from "./bubbles.ts";
 import type { Frame, Three } from "./types.ts";
 
 const DUST = 150;
@@ -17,6 +18,10 @@ export const MAX = DUST + BOKEH + SPARKS;
 const DUST_AT = [150, 90, 40];
 
 const KIND = { dust: 0, bokeh: 1, star: 2, spark: 3 } as const;
+
+/** How far round the pointer dust drifts aside, and round a drag's path rides its air, as a fraction of the picture's height. */
+const SHY_RADIUS = 0.16;
+const STIR_RADIUS = 0.3;
 
 interface Mote {
   kind: number;
@@ -31,6 +36,9 @@ interface Mote {
   life: number;
   span: number;
   hue: number;
+  /** What the pointer adds to its drift, in world units a second, fading. */
+  px: number;
+  py: number;
 }
 
 export class Motes {
@@ -43,10 +51,12 @@ export class Motes {
   #nextSpark = DUST + BOKEH;
   #highWas = 0;
   #idleGlint = 2;
+  #scratch: THREE.Vector3;
 
   constructor(three: Three, camera: THREE.PerspectiveCamera) {
     const { TSL } = three;
     this.#camera = camera;
+    this.#scratch = new three.Vector3();
 
     this.#motes = Array.from({ length: MAX }, (_, i) => {
       const kind = i < DUST ? KIND.dust : i < DUST + BOKEH ? KIND.bokeh : KIND.spark;
@@ -138,6 +148,8 @@ export class Motes {
     m.life = m.kind >= KIND.star ? 0 : 1;
     m.span = 1;
     m.hue = this.#random();
+    m.px = 0;
+    m.py = 0;
     return m;
   }
 
@@ -185,7 +197,7 @@ export class Motes {
     m.span = m.life;
   }
 
-  update(f: Frame, bubbles: Bubbles): void {
+  update(f: Frame, bubbles: Bubbles, touch: Touch): void {
     // The highs ringing light star glints on a few bubbles' highlights; at
     // rest one comes now and then, so the glass still catches the sun.
     const rise = f.high - this.#highWas;
@@ -220,9 +232,13 @@ export class Motes {
       let spin = 0;
 
       if (m.kind === KIND.dust || m.kind === KIND.bokeh) {
-        m.x += m.vx * f.dt;
-        m.y += m.vy * f.dt * (m.kind === KIND.bokeh ? 0.4 : 1);
         const [h, w] = this.#half(m.z);
+        if (m.kind === KIND.dust && touch.at !== null) this.#touch(m, touch, f.dt, h, w);
+        m.px *= Math.exp(-f.dt * 1.2);
+        m.py *= Math.exp(-f.dt * 1.2);
+
+        m.x += (m.vx + m.px) * f.dt;
+        m.y += (m.vy * (m.kind === KIND.bokeh ? 0.4 : 1) + m.py) * f.dt;
         if (m.y > h || Math.abs(m.x) > w * 1.1) this.#place(m, false);
 
         const twinkle = 0.5 + 0.5 * Math.sin(f.elapsed * (1.2 + (i % 7) * 0.4) + m.phase);
@@ -251,5 +267,25 @@ export class Motes {
     this.#position.needsUpdate = true;
     this.#look.needsUpdate = true;
     this.object.count = slot;
+  }
+
+  /** A dust mote near the pointer drifts aside from it, and one near a drag's path rides its air. */
+  #touch(m: Mote, touch: Touch, dt: number, h: number, w: number): void {
+    const at = touch.at!;
+    const p = this.#scratch.set(m.x, m.y, m.z).project(this.#camera);
+    const dx = (p.x - at.x) * this.#camera.aspect;
+    const dy = p.y - at.y;
+    const d = Math.hypot(dx, dy);
+
+    if (d < SHY_RADIUS && d > 1e-4) {
+      const push = (1 - d / SHY_RADIUS) ** 2 * 0.9 * h;
+      m.px += (dx / d) * push * dt;
+      m.py += (dy / d) * push * dt;
+    }
+    if (touch.stir !== null && d < STIR_RADIUS && dt > 0) {
+      const share = (1 - d / STIR_RADIUS) ** 2 * 0.7 * Math.min(dt * 8, 1);
+      m.px += ((touch.stir.x * w) / dt - m.px) * share;
+      m.py += ((touch.stir.y * h) / dt - m.py) * share;
+    }
   }
 }

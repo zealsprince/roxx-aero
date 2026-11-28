@@ -12,7 +12,7 @@
 import type * as THREE from "three/webgpu";
 
 import { horizonAt } from "./compose.ts";
-import { AURORA, DAY, NIGHT, type Scheme } from "./palette.ts";
+import { AURORA, DAY, groundLean, leanHue, NIGHT, type Scheme } from "./palette.ts";
 import type { Frame, Three } from "./types.ts";
 import { WIDTH } from "./listen.ts";
 
@@ -22,8 +22,8 @@ type V3 = THREE.Node<"vec3">;
 /** A colour uniform is its own node type, used wherever a vec3 is. */
 type Colour = THREE.Node<"vec3"> | THREE.Node<"color">;
 
-/** Rings on the water at once. A beat starts one in the oldest's place. */
-export const RINGS = 4;
+/** Rings on the water at once. A beat or a click starts one in the oldest's place. */
+export const RINGS = 6;
 
 /** Where the sun or the moon sits, as a point on the picture: near the top, a little left of centre. */
 export const SUN_UV = { x: 0.42, y: 0.06 } as const;
@@ -31,6 +31,8 @@ export const SUN_UV = { x: 0.42, y: 0.06 } as const;
 export class Sky {
   /** The whole picture at a point, for the background and for the orbs' refraction. */
   readonly at: (uv: V2) => V3;
+  /** Where a point on the picture reads the sky: the lean, the orbit's turn and its zoom. */
+  readonly view: (uv: V2) => V2;
   readonly background: V3;
 
   #three: Three;
@@ -43,9 +45,11 @@ export class Sky {
   #nextRing = 0;
   #drift = 0;
   #flow = 0;
+  #scratch: { colour: THREE.Color; hsl: { h: number; s: number; l: number } };
 
   constructor(three: Three) {
     this.#three = three;
+    this.#scratch = { colour: new three.Color(), hsl: { h: 0, s: 0, l: 0 } };
     const { TSL } = three;
     const u = (this.#u = uniforms(three));
 
@@ -258,11 +262,23 @@ export class Sky {
       const x = uv.x.sub(0.5).mul(aspect).mul(z);
       const swell = u.bass.mul(1.2).add(0.35);
 
-      // Waves: slow noise along the water, stretched across it.
+      // The hand: where the pointer is on the water's plane, and how near
+      // this point is to it there, so its light lies flat on the water and
+      // shrinks toward the horizon.
+      const handDepth = u.hand.y.sub(u.horizon).max(0.004);
+      const handZ = TSL.float(0.07).div(handDepth.add(0.006));
+      const handX = u.hand.x.sub(0.5).mul(aspect).mul(handZ);
+      const handOff = TSL.vec2(x.sub(handX), z.sub(handZ).mul(0.55));
+      const under = TSL.exp(handOff.dot(handOff).div(-0.012)).mul(u.hand.z).mul(
+        TSL.step(u.horizon, u.hand.y),
+      );
+
+      // Waves: slow noise along the water, stretched across it. A stirring
+      // drag wakes them under the pointer.
       const wavesAt = TSL.vec2(x.mul(1.8), z.mul(5).sub(u.time.mul(0.6)));
       const wx = noise(wavesAt).sub(0.5).add(noise(wavesAt.mul(2.3).add(5)).sub(0.5).mul(0.5));
       const wz = noise(wavesAt.add(TSL.vec2(3.7, 1.3))).sub(0.5);
-      const bend = TSL.vec2(wx, wz).mul(swell).mul(0.018).toVar();
+      const bend = TSL.vec2(wx, wz).mul(swell.add(under.mul(u.hand.w).mul(3))).mul(0.018).toVar();
       const ringLight = TSL.float(0).toVar();
 
       for (let i = 0; i < RINGS; i++) {
@@ -305,26 +321,65 @@ export class Sky {
       water.addAssign(u.glow.mul(sparkle).add(u.glow.mul(ringLight).mul(0.55)));
       water.addAssign(u.glow.mul(TSL.exp(depth.div(0.0025).pow(2).negate()).mul(0.35)));
 
+      // The pointer's soft light on the water under it, brighter by night.
+      water.addAssign(u.glow.mul(under).mul(u.handLight));
+
       const c = TSL.select(wet, water, seen).toVar();
 
-      // Toward the edges: the stage colour when rox names one, so the
-      // picture sits in its pane without a hard box, then a soft vignette.
-      const edge = TSL.min(
-        TSL.min(uv.x, TSL.float(1).sub(uv.x)).mul(aspect),
-        TSL.min(uv.y, TSL.float(1).sub(uv.y)),
-      );
-      c.assign(TSL.mix(c, u.stage, TSL.float(1).sub(TSL.smoothstep(0, 0.06, edge)).mul(u.stageAmount)));
-      return c.mul(TSL.float(1).sub(uv.sub(0.5).length().pow(2).mul(0.25)));
+      // Over the sky, a faint halo round the pointer instead.
+      const toHand = TSL.vec2(uv.x.sub(u.hand.x).mul(aspect), uv.y.sub(u.hand.y));
+      const halo = TSL.exp(toHand.dot(toHand).div(-0.006)).mul(u.hand.z).mul(TSL.step(u.hand.y, u.horizon));
+      c.addAssign(u.glow.mul(halo).mul(u.handLight).mul(TSL.select(wet, TSL.float(0), TSL.float(0.45))));
+      return c;
     });
 
     this.at = (uv: V2) => whole(uv) as V3;
-    this.background = this.at(TSL.screenUV.add(u.lean));
+    this.view = (uv: V2) => uv.sub(0.5).mul(u.zoom).add(0.5).add(u.lean);
+
+    // The picture as the camera looks at it: the lean, the orbit's turn and
+    // its zoom move the point the sky is read at. The edges are the
+    // picture's own, so they stay put however the view moves.
+    const screen = TSL.screenUV;
+    const seen = this.at(this.view(screen));
+
+    // Toward the edges: the stage colour when rox names one, so the picture
+    // sits in its pane without a hard box, then a soft vignette.
+    const edge = TSL.min(
+      TSL.min(screen.x, TSL.float(1).sub(screen.x)).mul(u.aspect),
+      TSL.min(screen.y, TSL.float(1).sub(screen.y)),
+    );
+    const framed = TSL.mix(seen, u.stage, TSL.float(1).sub(TSL.smoothstep(0, 0.06, edge)).mul(u.stageAmount));
+    this.background = framed.mul(TSL.float(1).sub(screen.sub(0.5).length().pow(2).mul(0.25)));
+  }
+
+  /** Where a point on the picture reads the sky, as the background shader works it out. */
+  seen(x: number, y: number): { x: number; y: number } {
+    const u = this.#u;
+    return {
+      x: (x - 0.5) * u.zoom.value + 0.5 + u.lean.value.x,
+      y: (y - 0.5) * u.zoom.value + 0.5 + u.lean.value.y,
+    };
+  }
+
+  /** Whether a point on the picture is on the water. */
+  wet(x: number, y: number): boolean {
+    return this.seen(x, y).y > this.#u.horizon.value + 0.004;
+  }
+
+  /** Starts a ring on the water under a point on the picture, as a click does. */
+  ringAt(x: number, y: number, strength: number): void {
+    const at = this.seen(x, y);
+    const depth = Math.max(at.y - this.#u.horizon.value, 0.004);
+    this.#place(at.x, depth, strength);
   }
 
   /** Starts a ring on the water, at `x` across the picture and `near` 0 at the horizon to 1 at the bottom. */
   ring(x: number, near: number, strength: number): void {
+    this.#place(x, 0.04 + near * 0.3, strength);
+  }
+
+  #place(x: number, depth: number, strength: number): void {
     const ring = this.#rings[this.#nextRing++ % RINGS];
-    const depth = 0.04 + near * 0.3;
     ring.z = 0.07 / (depth + 0.006);
     ring.x = (x - 0.5) * this.#u.aspect.value * ring.z;
     ring.age = 0;
@@ -341,7 +396,12 @@ export class Sky {
     u.bass.value = f.bass;
     u.high.value = f.high;
     u.night.value = n;
-    u.lean.value.set(f.lean.x * 0.012, f.lean.y * 0.008);
+    // The orbit turns the 3D scene round its middle; the sky, drawn flat,
+    // slides the same way a little, as a far background does.
+    u.lean.value.set(f.lean.x * 0.012 - f.view.yaw * 0.12, f.lean.y * 0.008 - f.view.pitch * 0.18);
+    u.zoom.value = 1 + (f.view.zoom - 1) * 0.35;
+    u.hand.value.set(f.hand.x, f.hand.y, f.hand.amount, f.hand.stir);
+    u.handLight.value = 0.22 + 0.33 * n;
 
     // The clouds drift on their own, a little faster with the mids; the
     // aurora's waves flow with the mids too.
@@ -369,6 +429,17 @@ export class Sky {
     }
     u.waterFar.value.copy(mix("waterFar"));
     u.waterNear.value.copy(mix("waterNear"));
+
+    // Toward the window's hue: most of the night sky, the haze low over the
+    // day's horizon, a little of the water. Capped in GROUND_LEAN.
+    const toGround = groundLean(f.groundWeight, n);
+    const toward = (colour: THREE.Color, amount: number) =>
+      leanHue(colour, f.groundHue, amount, this.#scratch);
+    for (let i = 0; i < 5; i++) toward(u.sky[i].value, i < 3 ? toGround.upper : toGround.lower);
+    toward(u.glow.value, toGround.lower * 0.6);
+    toward(u.cloudShade.value, toGround.water);
+    toward(u.waterFar.value, toGround.water);
+    toward(u.waterNear.value, toGround.water);
 
     u.glowAmount.value = 0.75 - 0.2 * n;
     u.haloAmount.value = 1 - 0.7 * n;
@@ -420,6 +491,10 @@ function uniforms(three: Three) {
     drift: TSL.uniform(0),
     flow: TSL.uniform(0),
     lean: TSL.uniform(new three.Vector2()),
+    zoom: TSL.uniform(1),
+    /** The pointer on the picture as the sky reads it, how much it shows, and how hard a drag stirs. */
+    hand: TSL.uniform(new three.Vector4(0.5, 0.5, 0, 0)),
+    handLight: TSL.uniform(0.22),
     sky: [colour(), colour(), colour(), colour(), colour()],
     glow: colour(),
     cloudLit: colour(),

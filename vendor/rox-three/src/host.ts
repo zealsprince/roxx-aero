@@ -374,7 +374,7 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
     }
 
     state.step(dt);
-    scene.update?.(dt);
+    stage.update(state.rox, dt);
     stage.render();
     readback.submit(n);
     const drawn = performance.now();

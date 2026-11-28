@@ -1,7 +1,10 @@
 // The Aero look's own colours, day and night, taken from the generator that
 // draws its pictures (scripts/workspaces/aero_assets.py in rox): the sky's
 // ramp and horizon glow, the clouds, the two hills, the aurora's two ribbons,
-// and the glass. Hex strings in sRGB, as the look writes them.
+// and the glass. Hex strings in sRGB, as the look writes them. And how far
+// the scene leans toward the colour of the window it sits in.
+
+import type * as THREE from "three/webgpu";
 
 export interface Scheme {
   /** The sky from the zenith down to the horizon, at 0, 0.38, 0.68, 0.84 and 1 of the way. */
@@ -100,4 +103,69 @@ export function easeTheme(now: number, target: number, dt: number): number {
 export function smooth(t: number): number {
   const x = Math.min(Math.max(t, 0), 1);
   return x * x * (3 - 2 * x);
+}
+
+/**
+ * How far each part of the scene leans toward the hue of the window's
+ * ground, at its fullest: the ground is a strongly coloured one, a deep
+ * navy or a wine a cover turned the theme to. By night most of the sky takes
+ * the window's hue, since a dark panel that fights the window round it reads
+ * as a hole; by day only the haze low over the horizon does, so a pale pink
+ * or cream window warms the light without turning the blue sky pink. The
+ * hills keep their own greens either way: they're what makes it Aero.
+ */
+export const GROUND_LEAN = {
+  night: { upper: 0.4, lower: 0.3, water: 0.32 },
+  day: { upper: 0.06, lower: 0.28, water: 0.1 },
+} as const;
+
+/** A ground this colourful leans the scene fully: about a navy like #0c1424. A grey leans it not at all. */
+const FULL_CHROMA = 0.08;
+
+export interface Lean {
+  upper: number;
+  lower: number;
+  water: number;
+}
+
+/**
+ * How colourful `ground` is, 0 to 1, by its sRGB chroma: the span between
+ * its strongest and weakest channel. rox's stock dark and light themes are
+ * grey and lean nothing; a cover-tinted window leans by how much colour it
+ * carries.
+ */
+export function groundWeight(ground: THREE.Color, scratch: { r: number; g: number; b: number }): number {
+  ground.getRGB(scratch, "srgb");
+  const chroma = Math.max(scratch.r, scratch.g, scratch.b) - Math.min(scratch.r, scratch.g, scratch.b);
+  return Math.min(chroma / FULL_CHROMA, 1);
+}
+
+/** Each part's lean, between day and night, for a ground of `weight`. */
+export function groundLean(weight: number, night: number): Lean {
+  const { day, night: dark } = GROUND_LEAN;
+  const at = (a: number, b: number) => (a + (b - a) * night) * weight;
+  return {
+    upper: at(day.upper, dark.upper),
+    lower: at(day.lower, dark.lower),
+    water: at(day.water, dark.water),
+  };
+}
+
+/**
+ * Moves `colour` toward the ground's hue by `amount`, keeping its own
+ * lightness and most of its saturation, so the sky takes the window's hue
+ * without taking its darkness or its greyness.
+ */
+export function leanHue(
+  colour: THREE.Color,
+  ground: { h: number; s: number },
+  amount: number,
+  scratch: { colour: THREE.Color; hsl: { h: number; s: number; l: number } },
+): void {
+  if (amount <= 0) return;
+
+  colour.getHSL(scratch.hsl, "srgb");
+  const saturation = Math.max(scratch.hsl.s * 0.85, Math.min(ground.s, 0.6));
+  scratch.colour.setHSL(ground.h, saturation, scratch.hsl.l, "srgb");
+  colour.lerp(scratch.colour, amount);
 }

@@ -46,7 +46,7 @@ export class Orbs {
         // The picture's y runs down and the normal's up, hence the turn.
         const onPicture = TSL.vec2(q.x, q.y.negate());
         const bend = onPicture.mul(radius).mul(TSL.float(1.7).add(TSL.float(1).sub(facing).mul(0.6)));
-        const through = sky.at(TSL.screenUV.sub(bend)).mul(TSL.vec3(0.92, 1, 1.02));
+        const through = sky.at(sky.view(TSL.screenUV).sub(bend)).mul(TSL.vec3(0.92, 1, 1.02));
 
         // The rim: the world mirrored, a dark line where the glass turns
         // edge on, and a film's colour, lightly.
