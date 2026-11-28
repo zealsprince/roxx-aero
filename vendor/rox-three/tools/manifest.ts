@@ -8,11 +8,15 @@ import { badPreviews, previewsJson } from "./previews.ts";
 
 export const BUNDLE = "rox-three.js";
 export const LAUNCHER = "rox-three";
+/** The program the launcher runs, as it's named on PATH. */
+export const RUNTIME = "deno";
 
 export interface PackageInfo {
   id: string;
   version: string;
   author: string;
+  /** An SPDX expression for the package, shown on its card and needed by a catalogue. */
+  license?: string;
   manifest: Manifest;
 }
 
@@ -49,7 +53,7 @@ function settingJson(setting: Setting): Record<string, unknown> {
  * and a key set to false would still be a key the user has to read past.
  * It throws on a manifest `badManifest` refuses.
  */
-export function pluginJson({ id, version, author, manifest }: PackageInfo): Record<string, unknown> {
+export function pluginJson({ id, version, author, license, manifest }: PackageInfo): Record<string, unknown> {
   const bad = badManifest(manifest);
   if (bad !== null) throw new Error(bad);
 
@@ -79,8 +83,12 @@ export function pluginJson({ id, version, author, manifest }: PackageInfo): Reco
     version,
     api: 1,
     entry: { script: { path: BUNDLE, interpreter: LAUNCHER } },
+    // The launcher runs Deno from PATH. Declaring it lets rox say when it's
+    // missing and lend the sandbox a Deno kept outside the system's folders.
+    programs: [RUNTIME],
     meta: {
       author,
+      ...(license !== undefined && license !== "" ? { license } : {}),
       description: `${manifest.description} Drawn with Three.js under Deno, which has to be on PATH.`,
       ...(manifest.previews !== undefined && manifest.previews.length > 0
         ? { previews: previewsJson(manifest.previews) }

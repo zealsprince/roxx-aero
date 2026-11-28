@@ -34,13 +34,16 @@ const { values: options, positionals } = parseArgs({
     id: { type: "string" },
     version: { type: "string", default: "0.1.0" },
     author: { type: "string", default: "zealsprince" },
+    license: { type: "string" },
   },
 });
 
 const ID = /^[a-z0-9-]+$/;
 const given = positionals[0];
 if (given === undefined) {
-  console.error("usage: deno task package <visual in visuals/, or a path to one> [--id ID] [--version V]");
+  console.error(
+    "usage: deno task package <visual in visuals/, or a path to one> [--id ID] [--version V] [--license SPDX]",
+  );
   Deno.exit(2);
 }
 
@@ -161,7 +164,13 @@ for (const preview of manifest.previews ?? []) {
   pictures.push(`${name} (${picture.width}x${picture.height}, ${(data.length / 1024).toFixed(0)} KB)`);
 }
 
-const plugin = pluginJson({ id, version: options.version, author: options.author, manifest });
+const plugin = pluginJson({
+  id,
+  version: options.version,
+  author: options.author,
+  license: options.license,
+  manifest,
+});
 await Deno.writeTextFile(`${out}/plugin.json`, JSON.stringify(plugin, null, 2) + "\n");
 
 const size = (await Deno.stat(`${out}/${BUNDLE}`)).size;

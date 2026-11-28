@@ -47,6 +47,8 @@ if (only !== "look") {
     ID,
     "--version",
     version,
+    "--license",
+    "MIT OR Apache-2.0",
   ]);
   await pack(`dist/${ID}`, `dist/${ID}.roxp`);
   built.push(`${ID}.roxp`);
