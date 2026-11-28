@@ -1,4 +1,5 @@
 {
+  "version": "0.1.0",
   "imports": {
     "three": "npm:three@0.187.0",
     "three/": "npm:/three@0.187.0/",
@@ -6,14 +7,15 @@
   },
   "nodeModulesDir": "auto",
   "tasks": {
-    "package": "deno run --allow-read --allow-write=dist,.cache --allow-run=deno --allow-env vendor/rox-three/tools/package.ts src/aero.ts --id roxr-aero",
-    "preview": "deno run --allow-read --allow-write=frames --allow-run=ffmpeg --allow-env --deny-net --v8-flags=--expose-gc vendor/rox-three/preview/headless.ts src/aero.ts",
-    "shoot": "deno run --allow-read --allow-write=frames,previews --allow-run --allow-env vendor/rox-three/tools/shoot.ts src/aero.ts",
+    "build": "deno run --allow-read --allow-write=dist,.cache --allow-run=deno,python3 --allow-env tools/build.ts",
+    "package": "deno run --allow-read --allow-write=dist,.cache --allow-run=deno,python3 --allow-env tools/build.ts renderer",
+    "preview": "deno run --allow-read --allow-write=frames --allow-run=ffmpeg --allow-env --deny-net --v8-flags=--expose-gc vendor/rox-three/preview/headless.ts renderer/src/aero.ts",
+    "shoot": "deno run --allow-read --allow-write=frames,renderer/previews --allow-run --allow-env vendor/rox-three/tools/shoot.ts renderer/src/aero.ts",
     "tones": "deno run --allow-read --allow-write=.cache,frames --allow-run=ffmpeg --allow-env tools/tones.ts",
     "vendor": "deno run --allow-read --allow-write=vendor tools/vendor.ts",
-    "check": "deno check src/ tools/ tests/ vendor/",
-    "test": "deno test --allow-read tests/",
-    "costs": "deno run --allow-read --allow-write=dist,.cache --allow-run=deno,python3 --allow-env tools/costs.ts"
+    "check": "deno check renderer/ tools/ vendor/",
+    "test": "deno test --allow-read --allow-write=.cache --allow-run=ln --allow-env renderer/tests/ tools/ && python3 -B -m unittest discover -s look -p 'test_*.py'",
+    "costs": "deno run --allow-read --allow-write=dist,.cache,renderer/.cache --allow-run=deno,python3 --allow-env tools/costs.ts"
   },
   "fmt": {
     "lineWidth": 110,
@@ -23,6 +25,7 @@
     "dist/",
     "frames/",
     ".cache/",
+    "renderer/.cache/",
     "node_modules/"
   ]
 }

@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "./assert.ts";
 import { BUBBLES, manifest, responseAt } from "../src/aero.ts";
-import { pluginJson } from "../vendor/rox-three/tools/manifest.ts";
+import { pluginJson } from "../../vendor/rox-three/tools/manifest.ts";
 
 Deno.test("Aero asks for the spectrum and the palette, and nothing it doesn't use", () => {
   const json = pluginJson({ id: "roxr-aero", version: "0.1.0", author: "zealsprince", manifest });

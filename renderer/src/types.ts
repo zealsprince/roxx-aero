@@ -5,7 +5,7 @@ import type * as THREE from "three/webgpu";
 
 import type { Listener } from "./listen.ts";
 
-export type { Three } from "../vendor/rox-three/src/visual.ts";
+export type { Three } from "../../vendor/rox-three/src/visual.ts";
 
 export interface Frame {
   dt: number;

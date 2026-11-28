@@ -36,8 +36,8 @@ const rows: string[] = [];
 
 for (const [name, without] of variants) {
   const id = `roxr-aero-${without.length === 0 ? "all" : without.length === ALL.length ? "sky" : without[0]}`;
-  const entry = `.cache/${id}.ts`;
-  await Deno.mkdir(".cache", { recursive: true });
+  const entry = `renderer/.cache/${id}.ts`;
+  await Deno.mkdir("renderer/.cache", { recursive: true });
   await Deno.writeTextFile(
     entry,
     `import { makeAero } from "../src/aero.ts";\nexport { manifest } from "../src/aero.ts";\nexport default makeAero(${

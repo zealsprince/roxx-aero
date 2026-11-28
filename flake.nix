@@ -1,5 +1,5 @@
 {
-  description = "roxr-aero, the Aero look's renderer for rox, drawn in Three.js";
+  description = "Aero, a look for rox and its renderer drawn in Three.js";
 
   # The same nixpkgs pins as rox-three's, Ember's and rox's flakes, so little or nothing
   # new downloads.
@@ -27,8 +27,9 @@
     {
       devShells = forEachSystem (pkgs: {
         default = pkgs.mkShell {
-          # Deno runs everything. ffmpeg decodes the preview's audio and
-          # makes clips and test audio, and Python runs rox's stand-in host.
+          # Deno runs the renderer and the build. ffmpeg decodes the preview's
+          # audio and makes clips and test audio, and Python writes the look
+          # and runs rox's stand-in host.
           packages = [
             pkgs.deno
             pkgs.ffmpeg

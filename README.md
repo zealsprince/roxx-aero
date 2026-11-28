@@ -1,43 +1,78 @@
-# roxr-aero
+# Aero
 
-Aero is a renderer for [rox](https://github.com/zealsprince/rox), made for its Frutiger Aero look. A bright sky over glossy green hills and a lake, soap bubbles and glass orbs drifting up through it, sun rays, glints and dust, and an aurora whose ribbons are the music's spectrum. It fills the look's tilted glass screen, and it holds up on its own in a whole Renderer panel.
+Aero is a look for [rox](https://github.com/zealsprince/rox) and the renderer drawn in it. The look is a sunny sky-blue morning on one canvas: glass panels over clouds and green hills, gel buttons that light up under the pointer, bubbles drifting up past the glass, an aurora that breathes with the mids and a sun that flares on the beat. Dark mode turns it to night. Its tilted glass screen shows the renderer, a Three.js scene of soap bubbles and glass orbs over a bright lake, under an aurora whose ribbons are the music's spectrum.
 
-It listens the whole way across. The bass is on the left and the treble on the right, for the aurora and for the bubbles alike: each bubble hears the part of the spectrum it floats over, swells and wobbles and catches a glint when its note comes, so a melody runs through them across the picture. The bass swells the water and the largest orb, a beat sends rings across the lake and pops a few small bubbles into sparks while new ones rise, the highs make the glints, the glitter and the dust twinkle, and the level lifts the sun's rays. With nothing playing it keeps drifting, slower, with the aurora breathing on its own.
+The two ship as two files, installed separately, each with its own consent in rox:
 
-It follows the theme, unless its Time of Day setting holds it to day or night. A dark theme turns it to night as the app fades: stars, the moon where the sun was, a stronger aurora, dark water, bubbles catching the aurora's colours. Held to day or night, a change turns it over a second and a half. The soap film leans a little toward the theme's accent, or the cover's colour when song theming is on, and so does the aurora when that colour is a cool one: an amber or red accent leaves the ribbons their own greens and blues.
+- `Aero.roxw`, the look: its canvas, palette, appearance, the 43 images it draws with and two shaders, Aero Rays and Aero Shimmer. Applying it asks before the shaders run.
+- `roxr-aero.roxp`, the renderer, package id `roxr-aero`. The look's screen names it, so rox lists it as something the look needs. It runs only once switched on from its own card.
 
-The scene is made in code: no images, models or fonts, and nothing beyond three. The package's only pictures are its previews.
+## Layout
+
+- `look/` is the look. `aero_workspace.py` writes it from a compact description, `aero_assets.py` draws every image in `look/assets/` with nothing but the Python standard library, and `look/previews/` holds its screenshots.
+- `renderer/` is the renderer: the scene in `renderer/src/`, its tests and its previews.
+- `vendor/rox-three/` is the host the renderer runs on, copied from rox-three so this repo builds on its own.
+- `tools/` builds, packs and checks both.
 
 ## Requirements
 
-- [Deno](https://deno.com) 2.8 or later. rox starts Aero through it, looking for `deno` on its own PATH and in the folders listed under Program Folders on its Renderers settings page.
-- A GPU with a Vulkan driver on Linux. Deno's WebGPU finds the Vulkan loader (`libvulkan.so.1`) on the system's library path. NixOS keeps it off every default path, so there it has to come from the environment rox was started in, such as rox's dev shell.
-- ffmpeg, for previewing and the test audio. Python 3, to run it against rox's stand-in host.
+- [Deno](https://deno.com) 2.8 or later, for the renderer and the build. rox starts the renderer through it, looking for `deno` on its own PATH and in the folders listed under Program Folders on its Renderers settings page.
+- Python 3, for the look's scripts.
+- A GPU with a Vulkan driver on Linux, for the renderer. Deno's WebGPU finds the Vulkan loader (`libvulkan.so.1`) on the system's library path. NixOS keeps it off every default path, so there it has to come from the environment rox was started in, such as rox's dev shell.
+- ffmpeg, for previewing and the test audio.
 
 `nix develop` (or direnv, through `.envrc`) gives you all of them.
 
 ## Building
 
 ```sh
-deno task package
+deno task build
 ```
 
-This lays out `dist/roxr-aero/`: `plugin.json`, the launcher in `bin/`, and `rox-three.js`, the scene, the host that talks to rox and three bundled into one file, so nothing is fetched when rox starts it. The launcher runs Deno with the network denied, reading its own folder, the `ROX_` variables rox sets and FFI, which is how the host maps rox's shared memory. A program with FFI can do anything its user can, so Deno's permissions are no sandbox for it.
+This writes `dist/Aero.roxw`, `dist/roxr-aero.roxp` and `dist/SHA256SUMS`, the same bytes on every run. `deno task build look` or `deno task build renderer` builds one; `deno task package` lays out only the renderer's folder, `dist/roxr-aero/`, for copying into rox by hand.
 
-The host is [rox-three](../rox-three), copied into `vendor/rox-three/` so this repo builds on its own. `deno task vendor` copies it again from the folder beside this one, or from the one you name, and `vendor/rox-three/SOURCE` says where and when it came from.
+The look's version is `VERSION` in `look/aero_workspace.py`, with `UPDATED` beside it. The renderer's is `version` in `deno.json`.
+
+To change the look, edit the scripts rather than the JSON or the PNGs, then draw the images before building:
+
+```sh
+python3 look/aero_assets.py
+deno task build look
+```
+
+The renderer's folder holds `plugin.json`, the launcher in `bin/`, and `rox-three.js`, the scene, the host that talks to rox and three bundled into one file, so nothing is fetched when rox starts it. The launcher runs Deno with the network denied, reading its own folder, the `ROX_` variables rox sets and FFI, which is how the host maps rox's shared memory. A program with FFI can do anything its user can, so Deno's permissions are no sandbox for it.
+
+`tools/pack.ts` packs both files under the archive rules rox's own packer keeps: every file under the folder, the names rox refuses refused, entries sorted by name, each deflated and stamped 1980-01-01 with its Unix mode. rox deflates with another library, so its bytes differ from `roxctl plugin pack`'s while every entry rox reads out matches.
+
+`deno task vendor` copies the host again from the rox-three folder beside this one, or from the one you name, and `vendor/rox-three/SOURCE` says where and when it came from.
+
+## Checking against rox
+
+```sh
+python3 tools/check_with_rox.py <roxctl> <data dir of a running rox>
+```
+
+Start a rox on a scratch data dir first, such as `rox --fresh`. The script has that rox pack the renderer's folder and compares the archive with `dist/roxr-aero.roxp`, entry for entry and by the hash rox trusts a plugin under, then installs the `.roxp` and imports the `.roxw` through rox's own readers. The import offers the look for applying in rox's window; nothing applies it.
+
+## Releases and the Catalog
+
+A tag starting with `v` builds both files and attaches them to the tag's release with `SHA256SUMS` (`.github/workflows/release.yml`).
+
+rox's Catalog takes a package only as a file under its own address, and follows no redirect, so it can't link to a release download. A release's two files are copied into the Catalog's repository, and `SHA256SUMS` lets a reviewer check the copies are the released ones.
 
 ## Installing into rox
 
-1. In rox, open Settings > Renderers and press Reveal Folder.
-2. Copy `dist/roxr-aero` into that folder. It lists on the Renderers page as Aero, switched off.
+From the Catalog: install the Aero workspace and the Aero renderer.
 
-The packages folder has to be on a filesystem that lets programs run. If Aero stops with "deno: not found" in rox's log (F12 opens it), rox's PATH doesn't reach Deno: add the folder `deno` is in, which `dirname $(command -v deno)` prints, to Program Folders on the Renderers page.
+From the files: in rox, Settings > Workspace > Import takes `Aero.roxw`, and Settings > Renderers > Install takes `roxr-aero.roxp`. To run the renderer from a folder while working on it, press Reveal Folder on the Renderers page and copy `dist/roxr-aero` into that folder.
+
+The packages folder has to be on a filesystem that lets programs run. If the renderer stops with "deno: not found" in rox's log (F12 opens it), rox's PATH doesn't reach Deno: add the folder `deno` is in, which `dirname $(command -v deno)` prints, to Program Folders on the Renderers page.
 
 ## Using it
 
-In the Aero look: turn on design mode (the toggle at the left end of the menubar), and in the canvas inspector's item list select Render target, inside Screen. Set its Renderer to Aero. The first time, a card says what Aero gets, the music's signals and spectrum, the pointer and the theme's colours, and Switch On starts it. Leave design mode.
+Apply the look. Its card names the two shaders and offers it with or without them. The glass screen in the lower right names the renderer: switch it on from its row on the Renderers page, where a card says what it gets, the music's signals and spectrum, the pointer and the theme's colours. rox then offers to add the signals it follows.
 
-Aero keeps drifting when the music stops. Pause With the Music, in the same inspector, holds it still instead.
+The renderer keeps drifting when the music stops. Pause With the Music, in the canvas inspector under Render target, holds it still instead.
 
 On its own: add a Renderer panel (an empty window offers one, and in design mode the Panels menu lists it under Visualizers), press Pick a Renderer and pick Aero.
 
@@ -79,9 +114,9 @@ Its settings are rows in the canvas inspector under the render target, or in a R
 
 rox offers to add the signals Aero follows: three bands, a level, and a beat on the low band. It reads the spectrum for most of what it does, so it runs without them, and takes rox's beat when the pool has one.
 
-## Previews
+## The renderer's previews
 
-The package carries five pictures of Aero for rox's Renderers row, its enable card and its viewer: night, day, a ring on the water, a tall panel, and rox's light theme. Each is declared with a `shot` in `src/aero.ts`'s manifest, and `deno task shoot` draws them again into `previews/`, headless, with the built-in piece. `deno task shoot --only ring.webp` draws one.
+The renderer's package carries five pictures of it for rox's Renderers row, its enable card and its viewer: night, day, a ring on the water, a tall panel, and rox's light theme. Each is declared with a `shot` in `renderer/src/aero.ts`'s manifest, and `deno task shoot` draws them again into `renderer/previews/`, headless, with the built-in piece. `deno task shoot --only ring.webp` draws one.
 
 ## Previewing
 

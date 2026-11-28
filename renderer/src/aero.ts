@@ -12,8 +12,8 @@ import type {
   Three,
   Visual,
   VisualScene,
-} from "../vendor/rox-three/src/visual.ts";
-import { Orbit } from "../vendor/rox-three/src/orbit.ts";
+} from "../../vendor/rox-three/src/visual.ts";
+import { Orbit } from "../../vendor/rox-three/src/orbit.ts";
 import { Bubbles, type Touch } from "./bubbles.ts";
 import { fovAt } from "./compose.ts";
 import { Flare } from "./flare.ts";
