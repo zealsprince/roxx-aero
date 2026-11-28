@@ -241,17 +241,19 @@ export class Bubbles {
 
   /**
    * Blows a small bubble at a point on the picture, as a click on the sky
-   * does: it takes the place of the shown bubble highest out of sight, or
-   * failing that the highest, so the count holds.
+   * does. It takes the place of the highest bubble that rose in on its
+   * own, so the count holds and the ones blown before it stay. Only when
+   * every shown bubble was blown does the oldest of those go.
    */
   blow(at: { x: number; y: number }): void {
     const shown = this.#bubbles.slice(0, this.#active).filter((b) => b.popped < 0);
     if (shown.length === 0) return;
 
-    const b = shown.reduce((
-      high,
-      next,
-    ) => (next.y / this.#half(next.z)[0] > high.y / this.#half(high.z)[0] ? next : high));
+    const risen = shown.filter((b) => b.born < 0);
+    const height = (b: Bubble) => b.y / this.#half(b.z)[0];
+    const b = risen.length > 0
+      ? risen.reduce((high, next) => (height(next) > height(high) ? next : high))
+      : shown.reduce((old, next) => (next.born > old.born ? next : old));
     this.#spawn(false, b);
 
     // Just in front of the middle of the scene, where it's sharp.

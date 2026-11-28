@@ -101,6 +101,24 @@ Deno.test("a click on the sky blows a small bubble there, which grows in and kee
   assert(shown.length >= 1, "a bubble shows where the click was");
 });
 
+Deno.test("a second click leaves the first click's bubble where it was", () => {
+  const { camera, bubbles, frame } = scene();
+  bubbles.update(frame, AWAY);
+
+  // High on the sky, where the first one is the highest bubble shown.
+  bubbles.blow({ x: -0.4, y: 0.9 });
+  bubbles.update(frame, AWAY);
+  bubbles.blow({ x: 0.4, y: 0.9 });
+  bubbles.update(frame, AWAY);
+
+  for (const x of [-0.4, 0.4]) {
+    const there = onPicture(bubbles, camera).filter((p) =>
+      Math.hypot((p.x - x) * camera.aspect, p.y - 0.9) < 0.1
+    );
+    assert(there.length >= 1, `a bubble shows at ${x}`);
+  }
+});
+
 Deno.test("a drag carries the bubbles near its path along with it", () => {
   // Two of the same scene, one dragged across and one left alone.
   const still = scene();
