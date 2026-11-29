@@ -25,13 +25,13 @@ const PICK = [
   "tools/drive.py",
 ];
 
-const from = (Deno.args[0] ?? "../rox-three").replace(/\/$/, "");
+const from = (Deno.args[0] ?? "../roxx-three").replace(/\/$/, "");
 const into = "vendor/rox-three";
 
 try {
   await Deno.stat(`${from}/src/host.ts`);
 } catch {
-  console.error(`no rox-three at ${from}: name its folder, like deno task vendor ../rox-three`);
+  console.error(`no rox-three at ${from}: name its folder, like deno task vendor ../roxx-three`);
   Deno.exit(2);
 }
 
