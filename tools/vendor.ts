@@ -4,10 +4,11 @@
 //   deno task vendor [path to rox-three]
 //
 // Only what this repo runs is copied: the host and everything it imports,
-// the headless preview, the packager, the shoot tool, and the stand-in's
-// measuring wrapper and the driver that stands between them.
+// the headless preview, the packager and its packer, the shoot tool, and the
+// stand-in's measuring wrapper and the driver that stands between them.
 // The copy is replaced whole, so a file rox-three dropped goes too, and
-// vendor/rox-three/SOURCE records where it came from and a hash of it.
+// vendor/rox-three/SOURCE records its version, where it came from and a hash
+// of it.
 
 const PICK = [
   "src/",
@@ -18,6 +19,7 @@ const PICK = [
   "preview/gestures.ts",
   "tools/package.ts",
   "tools/manifest.ts",
+  "tools/pack.ts",
   "tools/previews.ts",
   "tools/shoot.ts",
   "tools/spawn.ts",
@@ -64,9 +66,13 @@ for (const file of copied) {
 
 const hex = [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
 const real = await Deno.realPath(from);
+const version = await Deno.readTextFile(`${from}/deno.json`).then(
+  (text) => JSON.parse(text).version as string | undefined,
+  () => undefined,
+);
 await Deno.writeTextFile(
   `${into}/SOURCE`,
-  `rox-three, copied from ${real} on ${
+  `rox-three${version !== undefined ? ` ${version}` : ""}, copied from ${real} on ${
     new Date().toISOString().slice(0, 10)
   }\n${copied.length} files, sha256 xor ${hex}\n`,
 );

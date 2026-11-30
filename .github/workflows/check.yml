@@ -1,0 +1,28 @@
+# On every pull request and every push to main: the formatting, the types
+# and the tests, the look's included, through the repo's flake.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+
+      # Fetches the npm packages deno.lock pins, and fails if it would change it.
+      - name: Install
+        run: nix develop --command deno install --frozen
+
+      - name: Format
+        run: nix develop --command deno fmt --check
+
+      - name: Types
+        run: nix develop --command deno task check
+
+      - name: Test
+        run: nix develop --command deno task test

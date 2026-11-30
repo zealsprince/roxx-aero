@@ -166,7 +166,7 @@ export function checkPicture(name: string, data: Uint8Array): Picture | string {
   return picture;
 }
 
-/** The previews as plugin.json's `meta.previews` carries them. */
+/** The previews as renderer.json's `meta.previews` carries them. */
 export function previewsJson(previews: readonly Preview[]): Record<string, string>[] {
   return previews.map((preview) => ({
     file: packagedName(preview.file),

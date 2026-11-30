@@ -1,19 +1,22 @@
-// Lays out a visual as a rox renderer package in dist/<id>/: plugin.json, a
+// Lays out a visual as a rox renderer in dist/<id>/: renderer.json, a
 // launcher in bin/, and the host, the visual and three bundled into one
-// file, so nothing is fetched when rox starts it.
+// file, so nothing is fetched when rox starts it. Then packs that folder as
+// dist/<id>.roxr, the file rox installs, the same bytes on every run.
 //
 //   deno task package field
 //   deno run ... tools/package.ts path/to/visual.ts --id my-visual
 //
 // Paths are the working folder's, so a repo that vendors rox-three runs this
 // file from its vendored copy and gets its own dist/ and .cache/, bundled
-// through its own deno.json.
+// through its own deno.json. The version is `--version`, or else the
+// `version` in that deno.json.
 
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
 import type { Manifest } from "../src/visual.ts";
-import { badManifest, BUNDLE, LAUNCHER, pluginJson } from "./manifest.ts";
+import { badManifest, BUNDLE, LAUNCHER, MANIFEST, rendererJson } from "./manifest.ts";
+import { pack } from "./pack.ts";
 import { checkPicture, packagedName } from "./previews.ts";
 import { command } from "./spawn.ts";
 
@@ -32,7 +35,7 @@ const { values: options, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     id: { type: "string" },
-    version: { type: "string", default: "0.1.0" },
+    version: { type: "string" },
     author: { type: "string", default: "zealsprince" },
     license: { type: "string" },
   },
@@ -44,6 +47,13 @@ if (given === undefined) {
   console.error(
     "usage: deno task package <visual in visuals/, or a path to one> [--id ID] [--version V] [--license SPDX]",
   );
+  Deno.exit(2);
+}
+
+const version = options.version ??
+  await Deno.readTextFile("deno.json").then((text) => JSON.parse(text).version).catch(() => undefined);
+if (typeof version !== "string" || version === "") {
+  console.error("no version: pass --version, or set `version` in deno.json");
   Deno.exit(2);
 }
 
@@ -136,11 +146,10 @@ exec deno run \\
   "$script"
 `;
 await Deno.writeTextFile(`${out}/bin/${LAUNCHER}`, launcher);
-await Deno.chmod(`${out}/bin/${LAUNCHER}`, 0o755);
 
 // Each preview is read from beside the visual and checked as rox's packer
-// checks it, then copied under the name plugin.json gives it.
-const pictures: string[] = [];
+// checks it, then copied under the name renderer.json gives it.
+const pictures: { name: string; line: string }[] = [];
 for (const preview of manifest.previews ?? []) {
   const from = new URL(preview.file, pathToFileURL(visualPath));
   const name = packagedName(preview.file);
@@ -161,18 +170,35 @@ for (const preview of manifest.previews ?? []) {
 
   await Deno.mkdir(`${out}/previews`, { recursive: true });
   await Deno.writeFile(`${out}/${name}`, data);
-  pictures.push(`${name} (${picture.width}x${picture.height}, ${(data.length / 1024).toFixed(0)} KB)`);
+  pictures.push({
+    name,
+    line: `${name} (${picture.width}x${picture.height}, ${(data.length / 1024).toFixed(0)} KB)`,
+  });
 }
 
-const plugin = pluginJson({
+const renderer = rendererJson({
   id,
-  version: options.version,
+  version,
   author: options.author,
   license: options.license,
   manifest,
 });
-await Deno.writeTextFile(`${out}/plugin.json`, JSON.stringify(plugin, null, 2) + "\n");
+await Deno.writeTextFile(`${out}/${MANIFEST}`, JSON.stringify(renderer, null, 2) + "\n");
+
+// The archive keeps each file's mode, so they're set here rather than left
+// to the umask of whoever builds it: only the launcher runs.
+for (const file of [MANIFEST, BUNDLE, ...pictures.map((picture) => picture.name)]) {
+  await Deno.chmod(`${out}/${file}`, 0o644);
+}
+await Deno.chmod(`${out}/bin/${LAUNCHER}`, 0o755);
 
 const size = (await Deno.stat(`${out}/${BUNDLE}`)).size;
-console.log(`${out}: plugin.json, bin/${LAUNCHER}, ${BUNDLE} (${(size / 1048576).toFixed(1)} MB)`);
-for (const picture of pictures) console.log(`  ${picture}`);
+console.log(`${out}: ${MANIFEST}, bin/${LAUNCHER}, ${BUNDLE} (${(size / 1048576).toFixed(1)} MB)`);
+for (const picture of pictures) console.log(`  ${picture.line}`);
+
+const archive = `${out}.roxr`;
+await pack(out, archive);
+const packed = await Deno.readFile(archive);
+const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", packed));
+const sum = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+console.log(`${archive}: ${packed.length} bytes, sha256 ${sum}`);

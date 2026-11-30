@@ -5,14 +5,14 @@ Aero is a look for [rox](https://github.com/zealsprince/rox) and the renderer dr
 The two ship as two files, installed separately, each with its own consent in rox:
 
 - `Aero.roxw`, the look: its canvas, palette, appearance, the 43 images it draws with and two shaders, Aero Rays and Aero Shimmer. Applying it asks before the shaders run.
-- `roxr-aero.roxp`, the renderer, package id `roxr-aero`. The look's screen names it, so rox lists it as something the look needs. It runs only once switched on from its own card.
+- `roxr-aero.roxr`, the renderer, package id `roxr-aero`. The look's screen names it, so rox lists it as something the look needs. It runs only once switched on from its own card.
 
 ## Layout
 
 - `look/` is the look. `aero_workspace.py` writes it from a compact description, `aero_assets.py` draws every image in `look/assets/` with nothing but the Python standard library, and `look/previews/` holds its screenshots.
 - `renderer/` is the renderer: the scene in `renderer/src/`, its tests and its previews.
-- `vendor/rox-three/` is the host the renderer runs on, copied from rox-three so this repo builds on its own.
-- `tools/` builds, packs and checks both.
+- `vendor/rox-three/` is the host the renderer runs on and the tools that package and pack it, copied from rox-three so this repo builds on its own.
+- `tools/` builds and checks both.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ The two ship as two files, installed separately, each with its own consent in ro
 deno task build
 ```
 
-This writes `dist/Aero.roxw`, `dist/roxr-aero.roxp` and `dist/SHA256SUMS`, the same bytes on every run. `deno task build look` or `deno task build renderer` builds one; `deno task package` lays out only the renderer's folder, `dist/roxr-aero/`, for copying into rox by hand.
+This writes `dist/Aero.roxw`, `dist/roxr-aero.roxr` and `dist/SHA256SUMS`, the same bytes on every run. `deno task build look` or `deno task build renderer` builds one. `deno task package` builds only the renderer, which leaves its folder, `dist/roxr-aero/`, beside its `.roxr` for copying into rox by hand.
 
 The look's version is `VERSION` in `look/aero_workspace.py`, with `UPDATED` beside it. The renderer's is `version` in `deno.json`.
 
@@ -40,23 +40,29 @@ python3 look/aero_assets.py
 deno task build look
 ```
 
-The renderer's folder holds `plugin.json`, the launcher in `bin/`, and `rox-three.js`, the scene, the host that talks to rox and three bundled into one file, so nothing is fetched when rox starts it. The launcher runs Deno with the network denied, reading its own folder, the `ROX_` variables rox sets and FFI, which is how the host maps rox's shared memory. A program with FFI can do anything its user can, so Deno's permissions are no sandbox for it.
+The renderer's folder holds `renderer.json`, the launcher in `bin/`, and `rox-three.js`, the scene, the host that talks to rox and three bundled into one file, so nothing is fetched when rox starts it. The launcher runs Deno with the network denied, reading its own folder, the `ROX_` variables rox sets and FFI, which is how the host maps rox's shared memory. A program with FFI can do anything its user can, so Deno's permissions are no sandbox for it.
 
-`tools/pack.ts` packs both files under the archive rules rox's own packer keeps: every file under the folder, the names rox refuses refused, entries sorted by name, each deflated and stamped 1980-01-01 with its Unix mode. rox deflates with another library, so its bytes differ from `roxctl plugin pack`'s while every entry rox reads out matches.
+rox-three's packer, `vendor/rox-three/tools/pack.ts`, packs both files under the archive rules rox's own packer keeps: every file under the folder, the names rox refuses refused, entries sorted by name, each deflated and stamped 1980-01-01 with its Unix mode. rox deflates with another library, so the compressed bytes differ from `roxctl renderer pack`'s, and `tools/check_with_rox.py` compares the rest.
 
-`deno task vendor` copies the host again from the rox-three folder beside this one, or from the one you name, and `vendor/rox-three/SOURCE` says where and when it came from.
+`deno task vendor` copies the host again from the rox-three folder beside this one, `../roxr-three`, or from the one you name, and `vendor/rox-three/SOURCE` says which version it is and where and when it came from.
 
 ## Checking against rox
+
+```sh
+python3 tools/check_offline.py <rox>
+```
+
+This runs `rox --check` on `dist/roxr-aero.roxr` and `dist/Aero.roxw`, which reads each the way installing it does, in a scratch data folder of its own, with no rox running. It checks the renderer loads as `roxr-aero` at `deno.json`'s version, sandboxed and needing Deno, and that the look requires `roxr-aero`. rox loads the renderer only with `deno` on its PATH, so run it from the dev shell. It also checks rox refuses the renderer with its manifest named `plugin.json`.
 
 ```sh
 python3 tools/check_with_rox.py <roxctl> <data dir of a running rox>
 ```
 
-Start a rox on a scratch data dir first, such as `rox --fresh`. The script has that rox pack the renderer's folder and compares the archive with `dist/roxr-aero.roxp`, entry for entry and by the hash rox trusts a plugin under, then installs the `.roxp` and imports the `.roxw` through rox's own readers. The import offers the look for applying in rox's window; nothing applies it.
+This one needs a rox running on a scratch data dir, such as `rox --fresh`. It has that rox pack the renderer's folder with `roxctl renderer pack` and compares the archive with `dist/roxr-aero.roxr`, entry for entry and by the hash rox approves a renderer under, then installs the `.roxr` with `roxctl renderer install` and imports the `.roxw` through rox's own readers. The import offers the look for applying in rox's window; nothing applies it.
 
 ## Releases and the Catalog
 
-A tag starting with `v` builds both files and attaches them to the tag's release with `SHA256SUMS` (`.github/workflows/release.yml`).
+A tag starting with `v` runs the tests, builds both files and attaches them to the tag's release with `SHA256SUMS` (`.github/workflows/release.yml`). The tag is the repo's release number, and the release's notes give the look's and the renderer's own versions. `.github/workflows/check.yml` runs the formatting check, the type check and the tests on every pull request and every push to main.
 
 rox's Catalog takes a package only as a file under its own address, and follows no redirect, so it can't link to a release download. A release's two files are copied into the Catalog's repository, and `SHA256SUMS` lets a reviewer check the copies are the released ones.
 
@@ -64,9 +70,9 @@ rox's Catalog takes a package only as a file under its own address, and follows 
 
 From the Catalog: install the Aero workspace and the Aero renderer.
 
-From the files: in rox, Settings > Workspace > Import takes `Aero.roxw`, and Settings > Renderers > Install takes `roxr-aero.roxp`. To run the renderer from a folder while working on it, press Reveal Folder on the Renderers page and copy `dist/roxr-aero` into that folder.
+From the files: in rox, Settings > Workspace > Import takes `Aero.roxw`, and Settings > Renderers > Install takes `roxr-aero.roxr`. Dropping either on rox's window does the same. To run the renderer from a folder while working on it, press Reveal Folder on the Renderers page and copy `dist/roxr-aero` into the renderers folder it opens.
 
-The packages folder has to be on a filesystem that lets programs run. If the renderer stops with "deno: not found" in rox's log (F12 opens it), rox's PATH doesn't reach Deno: add the folder `deno` is in, which `dirname $(command -v deno)` prints, to Program Folders on the Renderers page.
+rox runs a renderer from its data folder, which has to be on a filesystem that lets programs run. If the renderer stops with "deno: not found" in rox's log (F12 opens it), rox's PATH doesn't reach Deno: add the folder `deno` is in, which `dirname $(command -v deno)` prints, to Program Folders on the Renderers page.
 
 ## Using it
 

@@ -1,5 +1,7 @@
-# On a version tag: build both files through the repo's flake, test them,
-# and attach them to the tag's release with their sha256 sums.
+# On a version tag: test, build both files through the repo's flake, and
+# attach them to the tag's release with their sha256 sums. The tag is the
+# repo's release number. The look and the renderer keep versions of their
+# own, which the notes name.
 name: Release
 
 on:
@@ -16,19 +18,33 @@ jobs:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
 
-      - name: Build
-        run: nix develop --command deno task build
+      # Fetches the npm packages deno.lock pins, and fails if it would change it.
+      - name: Install
+        run: nix develop --command deno install --frozen
 
       - name: Test
         run: nix develop --command deno task test
+
+      - name: Build
+        run: |
+          nix develop --command deno task build
+          cat dist/SHA256SUMS
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            dist/Aero.roxw dist/roxr-aero.roxp dist/SHA256SUMS \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file - <<'NOTES'
-          The Aero look and its renderer for rox. SHA256SUMS lists each file's sha256.
+          look=$(nix develop --command python3 -c 'import json; print(json.load(open(".cache/Aero/workspace.json"))["meta"]["version"])')
+          renderer=$(nix develop --command python3 -c 'import json; print(json.load(open("dist/roxr-aero/renderer.json"))["version"])')
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          The Aero look and its renderer for rox, installed separately.
+
+          - Aero.roxw, the look, version $look. Settings > Workspace > Import takes it.
+          - roxr-aero.roxr, the renderer the look's glass screen draws with, package id roxr-aero, version $renderer. Settings > Renderers > Install takes it. It needs Deno 2.8 or later where rox can find it.
+
+          SHA256SUMS lists each file's sha256.
           NOTES
+          gh release create "$GITHUB_REF_NAME" \
+            dist/Aero.roxw dist/roxr-aero.roxr dist/SHA256SUMS \
+            --title "Aero $GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md"

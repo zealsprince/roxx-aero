@@ -1,22 +1,34 @@
-// Packs a folder as one of rox's package files, a .roxw or a .roxp, with the
-// archive rules rox's own packer keeps (`rox_package::pack` and
-// `rox_plugins::package::pack` in rox): every file under the folder, the
-// names rox would refuse refused here first, entries sorted by name, each
-// deflated, stamped 1980-01-01 00:00 and carrying its Unix permission bits,
-// and no directory entries. The same folder packs to the same bytes on
-// every run with the same Deno.
+// Packs a folder as one of rox's package files, a .roxr, a .roxp or a .roxw,
+// with the archive rules rox's own packer keeps (`rox_package::pack` and
+// `rox_plugins::package::pack` in rox): every file under the folder but the
+// three the OS writes, the names rox would refuse refused here first with
+// rox's reason, entries sorted by the bytes of their names, each deflated,
+// stamped 1980-01-01 00:00 and carrying its Unix permission bits, and no
+// directory entries. The same folder packs to the same bytes on every run
+// with the same Deno.
 //
 //   deno run --allow-read --allow-write tools/pack.ts <folder> <out file>
 //
+// A .roxr has to hold a renderer.json declaring a renderer and a .roxp a
+// plugin.json declaring none, as rox requires, so a package under the wrong
+// names is refused with the line rox would give. The manifest's own rules are
+// rox's to check: `rox --check <file>` reads the result as installing it does.
+//
 // The bytes aren't roxctl's: rox deflates through miniz_oxide and this
 // through Deno's zlib, so the compressed streams differ. What rox reads out
-// of the archive is the same, entry for entry, and so is the hash a plugin
-// is trusted under. tools/check-with-rox.sh compares the two.
+// of the archive is the same, entry for entry, and so is the folder hash a
+// package is approved under.
 
 import { deflateRawSync } from "node:zlib";
 
-/** Written by the OS, never part of a package: rox skips them when it hashes and packs a plugin. */
+/** Written by the OS, never part of a package: rox skips them when it hashes and packs one. */
 export const SKIPPED = [".DS_Store", "Thumbs.db", "desktop.ini"];
+
+/** The kinds that carry a program, by extension, as `rox_package::kind::Kind` names them. */
+const KINDS: Record<string, { noun: string; manifest: string }> = {
+  roxp: { noun: "plugin", manifest: "plugin.json" },
+  roxr: { noun: "renderer", manifest: "renderer.json" },
+};
 
 export interface Entry {
   /** Forward slashes, relative to the folder. */
@@ -95,7 +107,14 @@ async function walk(dir: string, prefix: string, out: Entry[]) {
     const name = `${prefix}${item.name}`;
     const path = `${dir}/${item.name}`;
 
-    // rox refuses a plugin holding a link rather than follow it out of the folder.
+    // Deno hands back a name that isn't UTF-8 with U+FFFD in place of the
+    // bytes, which names no file. rox refuses such a name, since it can't
+    // hash the same on every OS.
+    if (item.name.includes("\uFFFD") && (await Deno.lstat(path).then(() => false, () => true))) {
+      throw new Error(`${name}: not a UTF-8 name`);
+    }
+
+    // rox refuses a package holding a link rather than follow it out of the folder.
     if (item.isSymlink) throw new Error(`${name} is a symlink`);
 
     if (item.isDirectory) {
@@ -107,6 +126,39 @@ async function walk(dir: string, prefix: string, out: Entry[]) {
     const mode = (await Deno.stat(path)).mode;
     out.push({ name, path, mode: mode === null ? 0o644 : mode & 0o777 });
   }
+}
+
+/**
+ * Why rox would refuse `entries` under the extension of `out`, with the line
+ * it gives, or null. Only a .roxr and a .roxp say what they must hold.
+ */
+export async function badKind(entries: Entry[], out: string): Promise<string | null> {
+  const ext = out.match(/\.([^./\\]+)$/)?.[1]?.toLowerCase() ?? "";
+  const kind = KINDS[ext];
+  if (kind === undefined) return null;
+
+  // The manifest rox looks for, or failing that the other kind's, read for
+  // what it declares, as rox's `peek` does.
+  const other = ext === "roxr" ? KINDS.roxp : KINDS.roxr;
+  const named = entries.find((entry) => entry.name === kind.manifest) ??
+    entries.find((entry) => entry.name === other.manifest);
+  if (named === undefined) return `the package holds no ${kind.manifest}`;
+
+  // A manifest that isn't JSON is taken as the kind its file name says, and
+  // its own checks refuse it later. rox reads a missing or null
+  // `capabilities.renderer` as a plugin.
+  let declared = named.name === kind.manifest ? kind : other;
+  try {
+    const document = JSON.parse(await Deno.readTextFile(named.path));
+    declared = document?.capabilities?.renderer == null ? KINDS.roxp : KINDS.roxr;
+  } catch {
+    // Kept as the file name says.
+  }
+
+  if (named.name === kind.manifest && declared === kind) return null;
+
+  const [shipsAs] = Object.entries(KINDS).find(([, k]) => k === declared)!;
+  return `This is a ${declared.noun}. A ${declared.noun} ships as a .${shipsAs} file with a ${declared.manifest} manifest.`;
 }
 
 const CRC_TABLE = (() => {
@@ -203,10 +255,27 @@ export async function zip(entries: Entry[]): Promise<Uint8Array> {
   return out;
 }
 
+/** Whether `out` would land inside `folder`. */
+async function inside(out: string, folder: string): Promise<boolean> {
+  const parent = out.includes("/") ? out.replace(/\/[^/]*$/, "") || "/" : ".";
+  const base = out.replace(/^.*\//, "");
+  const [dir, real] = await Promise.all([Deno.realPath(parent), Deno.realPath(folder)]);
+
+  return `${dir}/${base}`.startsWith(`${real}/`);
+}
+
 /** Packs `folder` into `out`, written whole or not at all. Answers the entries packed. */
 export async function pack(folder: string, out: string): Promise<Entry[]> {
+  // Written into the folder, the package would change the hash it's packed under.
+  if (await inside(out, folder)) {
+    throw new Error(`the package can't go inside ${folder.replace(/\/$/, "").replace(/^.*\//, "")}/`);
+  }
+
   const entries = await entriesOf(folder);
   if (entries.length > 0xffff) throw new Error(`${folder} holds more files than one archive takes`);
+
+  const wrong = await badKind(entries, out);
+  if (wrong !== null) throw new Error(wrong);
 
   const bytes = await zip(entries);
   const tmp = `${out}.tmp`;

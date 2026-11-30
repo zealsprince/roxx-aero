@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Runs dist/Aero.roxw and dist/roxr-aero.roxp through rox's own readers,
-and checks tools/pack.ts packs a folder the way rox's packer does.
+"""Runs dist/Aero.roxw and dist/roxr-aero.roxr through rox's own readers,
+and checks the vendored packer packs a folder the way rox's packer does.
 
     python3 tools/check_with_rox.py <roxctl> <data dir of a running rox>
 
 It needs a rox running on a scratch data dir, such as one started with
 `rox --fresh`, and talks to it only through roxctl. Into that data dir it:
 
-1. copies dist/roxr-aero/ under plugins/, has rox pack it with
-   `roxctl plugin pack`, compares rox's archive with dist/roxr-aero.roxp
-   entry for entry and by the hash rox trusts a plugin under, then takes
+1. copies dist/roxr-aero/ under renderers/, has rox pack it with
+   `roxctl renderer pack`, compares rox's archive with dist/roxr-aero.roxr
+   entry for entry and by the hash rox approves a renderer under, then takes
    the folder out again;
-2. installs dist/roxr-aero.roxp with `roxctl plugin install`, which reads it
-   under rox's archive rules and lists it switched off;
+2. installs dist/roxr-aero.roxr with `roxctl renderer install`, which reads
+   it under rox's archive rules and lists it switched off;
 3. imports dist/Aero.roxw with `roxctl workspace import`, which reads it under
    the same rules, checks every file against its table and stores a copy rox
    packs itself, and compares that copy with the file entry for entry, the
@@ -36,7 +36,7 @@ ID = "roxr-aero"
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(REPO, "dist")
 
-# Written by the OS, never part of a plugin, and left out of its hash.
+# Written by the OS, never part of a package, and left out of its hash.
 SKIPPED = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
 
@@ -61,7 +61,7 @@ def entries(path):
         ]
 
 
-def plugin_hash(path):
+def folder_hash(path):
     """rox's folder hash over an archive's entries (`rox_plugins::hash`)."""
     digest = hashlib.sha256()
     with zipfile.ZipFile(path) as archive:
@@ -107,9 +107,9 @@ def same_entries(ours, theirs, what, manifest=None):
 
 
 def main():
-    roxp = os.path.join(DIST, f"{ID}.roxp")
+    roxr = os.path.join(DIST, f"{ID}.roxr")
     roxw = os.path.join(DIST, "Aero.roxw")
-    for path in (roxp, roxw):
+    for path in (roxr, roxw):
         if not os.path.isfile(path):
             fail(f"{path} isn't built: deno task build")
 
@@ -117,35 +117,36 @@ def main():
     if rox is None:
         fail("rox didn't answer")
 
-    plugins = os.path.join(DATA, "plugins")
-    folder = os.path.join(plugins, ID)
-    package = os.path.join(plugins, f"{ID}.roxp")
+    renderers = os.path.join(DATA, "renderers")
+    folder = os.path.join(renderers, ID)
+    package = os.path.join(renderers, f"{ID}.roxr")
     if os.path.exists(folder) or os.path.exists(package):
-        fail(f"{ID} is already in {plugins}: use a scratch data dir")
+        fail(f"{ID} is already in {renderers}: use a scratch data dir")
 
     # 1. rox's packer on the same folder.
     scratch = os.path.join(DATA, "check-with-rox")
     os.makedirs(scratch, exist_ok=True)
-    packed = os.path.join(scratch, f"{ID}.roxp")
+    packed = os.path.join(scratch, f"{ID}.roxr")
     if os.path.exists(packed):
         os.remove(packed)
 
+    os.makedirs(renderers, exist_ok=True)
     shutil.copytree(os.path.join(DIST, ID), folder, symlinks=True)
     try:
-        roxctl("plugin", "pack", ID, packed)
+        roxctl("renderer", "pack", ID, packed)
     finally:
         shutil.rmtree(folder)
 
-    same_entries(roxp, packed, f"{ID}.roxp against roxctl plugin pack")
-    if plugin_hash(roxp) != plugin_hash(packed):
-        fail("the plugin hash differs from rox's")
-    print(f"{ID}.roxp: plugin hash {plugin_hash(roxp)}, the same as rox's")
+    same_entries(roxr, packed, f"{ID}.roxr against roxctl renderer pack")
+    if folder_hash(roxr) != folder_hash(packed):
+        fail("the folder hash differs from rox's")
+    print(f"{ID}.roxr: folder hash {folder_hash(roxr)}, the same as rox's")
 
     # 2. rox's reader on the package.
-    installed = roxctl("plugin", "install", roxp)
+    installed = roxctl("renderer", "install", roxr)
     if installed.get("id") != ID:
         fail(f"rox installed {installed}")
-    print(f"{ID}.roxp: rox installed it as {installed['id']}, switched off")
+    print(f"{ID}.roxr: rox installed it as {installed['id']}, switched off")
 
     # 3. rox's reader on the look, and the copy it packs itself.
     imported = roxctl("workspace", "import", roxw)

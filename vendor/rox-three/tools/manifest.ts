@@ -1,4 +1,4 @@
-// The plugin.json a visual's package carries, from its manifest export.
+// The renderer.json a visual's package carries, from its manifest export.
 // Pure, so the tests hold it to rox's rules without writing a package.
 
 import { DEFAULT_POOL } from "../src/hub.ts";
@@ -6,6 +6,8 @@ import { badSettings, type Setting } from "../src/settings.ts";
 import type { Manifest } from "../src/visual.ts";
 import { badPreviews, previewsJson } from "./previews.ts";
 
+/** The manifest's file name, which rox requires of a renderer, as `.roxr` is its archive's extension. */
+export const MANIFEST = "renderer.json";
 export const BUNDLE = "rox-three.js";
 export const LAUNCHER = "rox-three";
 /** The program the launcher runs, as it's named on PATH. */
@@ -30,7 +32,7 @@ export function badManifest(manifest: Manifest): string | null {
 }
 
 /**
- * A setting as plugin.json carries it: the fields rox reads, in the guide's
+ * A setting as renderer.json carries it: the fields rox reads, in the guide's
  * order, and nothing a typo added.
  */
 function settingJson(setting: Setting): Record<string, unknown> {
@@ -53,7 +55,9 @@ function settingJson(setting: Setting): Record<string, unknown> {
  * and a key set to false would still be a key the user has to read past.
  * It throws on a manifest `badManifest` refuses.
  */
-export function pluginJson({ id, version, author, license, manifest }: PackageInfo): Record<string, unknown> {
+export function rendererJson(
+  { id, version, author, license, manifest }: PackageInfo,
+): Record<string, unknown> {
   const bad = badManifest(manifest);
   if (bad !== null) throw new Error(bad);
 

@@ -1,9 +1,9 @@
 import { assert, assertEquals } from "./assert.ts";
 import { BUBBLES, manifest, responseAt } from "../src/aero.ts";
-import { pluginJson } from "../../vendor/rox-three/tools/manifest.ts";
+import { rendererJson } from "../../vendor/rox-three/tools/manifest.ts";
 
 Deno.test("Aero asks for the spectrum and the palette, and nothing it doesn't use", () => {
-  const json = pluginJson({ id: "roxr-aero", version: "0.1.0", author: "zealsprince", manifest });
+  const json = rendererJson({ id: "roxr-aero", version: "0.1.0", author: "zealsprince", manifest });
   const renderer = (json.capabilities as { renderer: Record<string, unknown> }).renderer;
 
   assertEquals([json.id, json.name, renderer.label], ["roxr-aero", "Aero", "Aero"]);
@@ -15,7 +15,7 @@ Deno.test("Aero asks for the spectrum and the palette, and nothing it doesn't us
 });
 
 Deno.test("the five signals: three bands, a level and a beat on the low band", () => {
-  const json = pluginJson({ id: "roxr-aero", version: "0.1.0", author: "zealsprince", manifest });
+  const json = rendererJson({ id: "roxr-aero", version: "0.1.0", author: "zealsprince", manifest });
   const signals =
     (json.capabilities as { renderer: { signals: { kind: string; low?: number }[] } }).renderer.signals;
   assertEquals(signals.map((s) => s.kind), ["band", "band", "band", "level", "beat"]);
@@ -23,7 +23,7 @@ Deno.test("the five signals: three bands, a level and a beat on the low band", (
 });
 
 Deno.test("Aero follows its pane and declares four settings rox takes", () => {
-  const json = pluginJson({ id: "roxr-aero", version: "0.1.0", author: "zealsprince", manifest });
+  const json = rendererJson({ id: "roxr-aero", version: "0.1.0", author: "zealsprince", manifest });
   const renderer = (json.capabilities as { renderer: Record<string, unknown> }).renderer;
   const settings = renderer.settings as { key: string; title: string; apply: string }[];
 

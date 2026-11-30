@@ -14,7 +14,7 @@
     "tones": "deno run --allow-read --allow-write=.cache,frames --allow-run=ffmpeg --allow-env tools/tones.ts",
     "vendor": "deno run --allow-read --allow-write=vendor tools/vendor.ts",
     "check": "deno check renderer/ tools/ vendor/",
-    "test": "deno test --allow-read --allow-write=.cache --allow-run=ln --allow-env renderer/tests/ tools/ && python3 -B -m unittest discover -s look -p 'test_*.py'",
+    "test": "deno test --allow-read renderer/tests/ && python3 -B -m unittest discover -s look -p 'test_*.py'",
     "costs": "deno run --allow-read --allow-write=dist,.cache,renderer/.cache --allow-run=deno,python3 --allow-env tools/costs.ts"
   },
   "fmt": {
