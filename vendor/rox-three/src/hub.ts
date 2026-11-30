@@ -1,9 +1,3 @@
-// A fake rox: the signal values rox would send, worked out from a spectrum
-// of our own. It follows the guide's "The signal values" as an outside
-// author reads it, so a visual previewed on it sees rox's shapes: peaks in a
-// -66 to -12 dB window, Response smoothing as an exponential approach, the
-// onset, beat and trigger pulses, the threshold's smoothstep gate.
-
 import type { PoolEntry } from "./wire.ts";
 
 const FLOOR_DB = -66;
@@ -28,7 +22,6 @@ const BEAT_OVER = 0.05;
 const BEAT_FLOOR = 0.35;
 const BEAT_REFRACTORY = 0.125;
 const BEAT_REARM = 0.9;
-/** The hub never steps more than this at once. */
 const MAX_DT = 0.1;
 
 export interface Wanted {
@@ -36,19 +29,12 @@ export interface Wanted {
   name: string;
   low?: number;
   high?: number;
-  /** The Signals window's 0 to 100. */
   response?: number;
   threshold?: number;
-  /** For an aggregate, the index of the signal it totals. */
   of?: number;
   rate?: number;
 }
 
-/**
- * What rox-three's packages ask for: three bands, a level, and a beat on the
- * low band. A beat rather than an onset, since an onset goes quiet on dense
- * music whose kick rings through the band, and a beat fires on it.
- */
 export const DEFAULT_POOL: Wanted[] = [
   { kind: "band", low: 30, high: 120, name: "Bass", response: 30 },
   { kind: "band", low: 250, high: 2000, name: "Mids", response: 30 },
@@ -57,17 +43,14 @@ export const DEFAULT_POOL: Wanted[] = [
   { kind: "beat", low: 30, high: 120, name: "Kick", response: 30 },
 ];
 
-/** A rate the Response sets: geometric from its value at 0 to its value at 100. */
 export function rate([fast, slow]: readonly [number, number], response: number): number {
   return fast * (slow / fast) ** (response / 100);
 }
 
-/** Moves `from` toward `to` by `rate * dt` of the distance, at most all of it. */
 export function approach(from: number, to: number, rate: number, dt: number): number {
   return from + (to - from) * Math.min(rate * dt, 1);
 }
 
-/** The guide's gate: a smoothstep from the threshold up. */
 export function gate(value: number, threshold: number): number {
   if (threshold <= 0) return value;
 
@@ -75,22 +58,17 @@ export function gate(value: number, threshold: number): number {
   return x * x * (3 - 2 * x);
 }
 
-/** A peak in dB against a full-scale sine, as a reading from 0 to 1. */
 export function reading(db: number): number {
   return Math.min(Math.max((db - FLOOR_DB) / (MAX_DB - FLOOR_DB), 0), 1);
 }
 
 interface Slot {
   wanted: Wanted;
-  /** The Signals window's 0 to 100. */
   response: number;
-  /** 0 to 1. */
   threshold: number;
-  /** The shaped output before the gate. */
   value: number;
   average: number;
   armed: boolean;
-  /** A beat's usual climb, its held peak, the reading before this one and the seconds since it fired. */
   usual: number;
   held: number;
   previous: number;
@@ -115,7 +93,6 @@ export class Hub {
     }));
   }
 
-  /** The pool line rox would send for this pool. */
   get pool(): PoolEntry[] {
     return this.#slots.map(({ wanted }) => ({
       name: wanted.name,
@@ -125,11 +102,6 @@ export class Hub {
     }));
   }
 
-  /**
-   * One step of `dt` seconds on a spectrum, each bin in dB against a
-   * full-scale sine and `binHz` apart. Returns the values a `signals` line
-   * would carry, in pool order.
-   */
   step(db: ArrayLike<number>, binHz: number, dt: number): number[] {
     dt = Math.min(dt, MAX_DT);
     const loudestDb = (low: number, high: number) => {
@@ -157,7 +129,6 @@ export class Hub {
         }
 
         case "onset": {
-          // The test comes before the average moves, so a jump counts whole.
           const raw = peak(wanted.low ?? 20, wanted.high ?? 20000);
           if (slot.armed && raw > ONSET_FLOOR && raw > slot.average + ONSET_MARGIN) {
             slot.value = 1;
@@ -172,9 +143,6 @@ export class Hub {
         }
 
         case "beat": {
-          // The band without the window's top, so a kick on a master that
-          // pins the band at 1 still climbs. Every test comes before the
-          // average, the usual climb and the held peak move.
           const raw = Math.max(
             (loudestDb(wanted.low ?? 20, wanted.high ?? 20000) - FLOOR_DB) / (MAX_DB - FLOOR_DB),
             0,
@@ -223,7 +191,6 @@ export class Hub {
         }
       }
 
-      // A trigger's and a beat's threshold is a fire level, and gates nothing.
       const pulse = wanted.kind === "trigger" || wanted.kind === "beat";
       const value = pulse ? slot.value : gate(slot.value, slot.threshold);
       out.push(Math.round(value * 10000) / 10000);

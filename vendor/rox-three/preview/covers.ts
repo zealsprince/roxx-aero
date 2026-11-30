@@ -1,7 +1,3 @@
-// Covers for previews and checks, made in code: 256 by 256 RGBA, top row
-// first, as rox writes them into the cover mapping. An image file goes
-// through ffmpeg instead, letterboxed the way rox does it.
-
 import { command } from "../tools/spawn.ts";
 
 type Rgb = readonly [number, number, number];
@@ -14,7 +10,6 @@ const SCHEMES: Record<string, readonly [Rgb, Rgb, Rgb]> = {
 
 export const COVER_NAMES = Object.keys(SCHEMES);
 
-/** A generated cover: a gradient with diagonal stripes and a bright disc. */
 export function generatedCover(name: string): Uint8Array {
   const scheme = SCHEMES[name];
   if (scheme === undefined) throw new Error(`no cover called ${name}: ${COVER_NAMES.join(", ")}`);
@@ -39,7 +34,6 @@ export function generatedCover(name: string): Uint8Array {
   return pixels;
 }
 
-/** An image's first picture, or an audio file's embedded cover, scaled to fit 256 by 256 and centred on transparency. */
 export async function coverFromFile(path: string): Promise<Uint8Array> {
   const ffmpeg = command("ffmpeg", {
     args: [

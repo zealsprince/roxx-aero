@@ -1,20 +1,12 @@
-// rox's lines on stdin, split and read. One JSON object a line, of any
-// length. A line or a key this host doesn't know is skipped, so a newer rox's
-// additions pass through.
-
 export interface CoverHello {
-  /** The fd on Unix. */
   fd: number | null;
-  /** The section's handle value on Windows. */
   handle: number | null;
   width: number;
   height: number;
 }
 
 export interface SpectrumHello {
-  /** The fd on Unix, the same number as ROX_SPECTRUM_FD. */
   fd: number | null;
-  /** The section's handle value on Windows. */
   handle: number | null;
   bytes: number;
 }
@@ -26,7 +18,6 @@ export interface Size {
 
 export interface PoolEntry {
   name: string;
-  /** Missing from an older rox, which sent the name alone. */
   kind: string | null;
   low: number | null;
   high: number | null;
@@ -48,23 +39,17 @@ export interface PaletteLine {
 export type Message =
   | {
     type: "hello";
-    /** The size to draw at. */
     width: number;
     height: number;
     handle: number;
-    /** The mapping's size, the most a frame can be, from a rox that resizes this renderer. Null from one that doesn't. */
     frames: Size | null;
-    /** Every declared setting's value, or null when the manifest declares none or rox is older than settings. */
     settings: Record<string, unknown> | null;
     cover: CoverHello | null;
     spectrum: SpectrumHello | null;
   }
-  /** Draw at this size from the next frame on. */
   | { type: "size"; width: number; height: number }
-  /** The whole set of settings again, after the user changed one. */
   | { type: "settings"; values: Record<string, unknown> }
   | { type: "pool"; entries: PoolEntry[] }
-  /** `playing` is null from a rox older than the key. */
   | { type: "signals"; values: number[]; time: number; playing: boolean | null }
   | {
     type: "pointer";
@@ -72,7 +57,6 @@ export type Message =
     x: number | null;
     y: number | null;
     button: string | null;
-    /** A scroll's lines across and down. 0 on anything else. */
     dx: number;
     dy: number;
   }
@@ -91,7 +75,6 @@ const num = (value: unknown): number | null =>
 
 const str = (value: unknown): string | null => typeof value === "string" ? value : null;
 
-/** A `{width, height}` of whole pixels, or null. */
 function size(value: unknown): Size | null {
   if (!isObject(value)) return null;
   const width = num(value.width);
@@ -101,7 +84,6 @@ function size(value: unknown): Size | null {
     : null;
 }
 
-/** One line from rox, read. Anything that isn't a line this host knows is `unknown`. */
 export function parse(line: string): Message {
   let json: unknown;
   try {
@@ -111,8 +93,6 @@ export function parse(line: string): Message {
   }
   if (!isObject(json)) return { type: "unknown" };
 
-  // hello carries `cover` and `settings` objects, so it's told apart before
-  // a cover or a settings line.
   if ("hello" in json) {
     const cover = isObject(json.cover)
       ? {
@@ -156,8 +136,6 @@ export function parse(line: string): Message {
   }
 
   if (Array.isArray(json.signals)) {
-    // A value that isn't a number keeps its place, so the rest still line
-    // up with the pool.
     const values = json.signals.map((value) => num(value) ?? 0);
     const playing = typeof json.playing === "boolean" ? json.playing : null;
     return { type: "signals", values, time: num(json.time) ?? 0, playing };
@@ -194,8 +172,6 @@ export function parse(line: string): Message {
     };
   }
 
-  // A cover line is a counter or null. Anything else under `cover` isn't
-  // one this version knows.
   if ("cover" in json && (json.cover === null || num(json.cover) !== null)) {
     return { type: "cover", seq: num(json.cover) };
   }
@@ -205,12 +181,10 @@ export function parse(line: string): Message {
   return { type: "unknown" };
 }
 
-/** Splits a byte stream into lines, however the chunks fall. */
 export class Lines {
   #pending: Uint8Array[] = [];
   #decoder = new TextDecoder();
 
-  /** The whole lines this chunk finishes, without their newlines. */
   push(chunk: Uint8Array): string[] {
     const lines: string[] = [];
     let start = 0;

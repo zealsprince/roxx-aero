@@ -1,12 +1,8 @@
-// Themes to preview a visual in, as rox's palette lines would carry them.
-
 import type { PaletteLine } from "../src/wire.ts";
 import { DEFAULT_PALETTE } from "../src/rox.ts";
 
 export const PALETTES: Record<string, PaletteLine> = {
   dark: { ...DEFAULT_PALETTE, stage: "#121212" },
-  // rox's stock light theme (`Palette::light` in rox-design), as a Renderer
-  // panel at full Surface Opacity sends it.
   light: {
     background: "#ededed",
     surface: "#e7e7e7",
@@ -19,11 +15,6 @@ export const PALETTES: Record<string, PaletteLine> = {
     artPrimary: null,
     artSecondary: null,
   },
-  // Song theming's palettes for four solid covers, navy #16255e, wine
-  // #6b1532, pale pink #f6c9d6 and cream #f4e7c6, as rox 2's palette lines
-  // carried them to a Renderer panel over rox's dark theme (2026-11-27). rox
-  // sent the untinted theme's #121212 as the stage beside each, which is left
-  // out here.
   navy: {
     background: "#0b1121",
     surface: "#111728",
@@ -96,9 +87,6 @@ export const PALETTES: Record<string, PaletteLine> = {
     artPrimary: "#c2304e",
     artSecondary: "#f39a4c",
   },
-  // rox's shipped Aero look, its light and dark palettes as `palette_line`
-  // names them: bg_root, bg_panel, text, text_muted, accent and highlight.
-  // Its canvas has no solid stage, so there's none.
   "aero-day": {
     background: "#dff1fb",
     surface: "#eef8fe",

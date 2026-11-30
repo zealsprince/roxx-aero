@@ -1,10 +1,3 @@
-"""Checks on the look as aero_workspace.py writes it, the parts of its design
-that hold without rox's layout engine. rox's own tests cover how a canvas
-lays out; tools/check-with-rox.sh runs the built file through rox's readers.
-
-    python3 -m unittest discover -s look -p 'test_*.py'
-"""
-
 import os
 import unittest
 
@@ -27,7 +20,6 @@ def walk(items):
 
 
 def named_assets(item):
-    """Every asset id an item names: its picture, its cases', and their looks'."""
     content = item.get("content", {})
     if content.get("kind") == "image" and content.get("asset"):
         yield content["asset"]
@@ -68,7 +60,6 @@ class Aero(unittest.TestCase):
             self.assertNotIn(f"'panel_name': '{kind}'", dump, f"Aero holds a {kind} panel")
 
     def test_paints_its_bokeh_behind_the_hills_and_the_shard(self):
-        # A group paints at its own depth, whatever its children's.
         depth = {item["id"]: item["place"]["position"][2] for item in self.canvas["items"]}
         for front in ["hills-back", "hills-front", "shard"]:
             self.assertLess(depth["air"], depth[front], f"the bokeh paints over {front}")

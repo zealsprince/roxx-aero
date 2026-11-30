@@ -1,7 +1,3 @@
-// The `rox` object a visual reads, kept from rox's lines. Everything here is
-// pure but for the three it's handed, so the host, the headless preview and
-// the browser page all run the same rules.
-
 import type * as THREE from "three/webgpu";
 
 import { Beat } from "./beat.ts";
@@ -24,46 +20,25 @@ import { mean, peak, SpectrumState } from "./spectrum.ts";
 import type { Palette, Rox, RoxSignal, Three } from "./visual.ts";
 import type { Message, PaletteLine, PoolEntry } from "./wire.ts";
 
-/** A pulse from rox this high, jumping up, counts as its onset firing. */
 const ONSET_FIRES = 0.15;
-/** How far a pulse has to jump over the last frame's to count as a new hit. */
 const ONSET_JUMP = 0.05;
-/** How fast the host's own beat falls back, per second: about rox's onset at Response 30. */
 const BEAT_DECAY = 8;
-/** With no signals line for this long, the readings count as silence: rox stops sending a second after playback stops. */
+/** rox stops sending signals a second after playback stops. */
 const STALE = 1.0;
-/** The position has to have moved this recently for music to count as playing, for a rox that doesn't say. */
 const PLAYING_WITHIN = 0.3;
-/**
- * A rox that says whether it plays keeps sending lines while it does, one a
- * paint. With none for this long the last `playing: true` is stale, as after
- * a pause that playback stopped during.
- */
 const PLAYING_STALE = 2.0;
 
-/**
- * The spectrum's log bins behind bass, mid, high and level: the bands the
- * packages ask rox for, so the two sources mean the same music. Each is a
- * mean over its bins, which a loud master pins far less than the pool's
- * loudest-bin peak, since the band's skirts still move under a clipped top.
- */
+/** Must match the bands the packages ask rox for, so both sources mean the same music. */
 const SPECTRUM_BANDS = [
   [logBin(30), logBin(120)],
   [logBin(250), logBin(2000)],
   [logBin(2000), logBin(8000)],
   [logBin(30), logBin(16000)],
 ] as const;
-/** The host's beat listens to the kick's range, a little wider than the bass band. */
 const SPECTRUM_KICK = [logBin(40), logBin(160)] as const;
-/**
- * A palette change eases over this many seconds, as rox's own fade does
- * (`EASE_SECS` in rox-design). rox sends the colours once, as they'll be when
- * its fade lands, and doesn't say how long it takes: a look can set its own
- * `theme_ease`, as Aero's 0.6 s does, so this is the default's pace.
- */
+/** rox's own fade, `EASE_SECS` in rox-design. */
 export const PALETTE_EASE = 0.35;
 
-/** rox's dark theme, the palette until a `palette` line says otherwise. */
 export const DEFAULT_PALETTE: PaletteLine = {
   background: "#121212",
   surface: "#181818",
@@ -105,9 +80,7 @@ export class RoxState {
   #byName = new Map<string, number>();
   #quiet = Infinity;
 
-  /** Each signal's highest value since the last frame. */
   #rising: number[] = [];
-  /** Whether a signals line came since the last frame. */
   #fresh = false;
   #lastPulse = 0;
   #own = 0;
@@ -118,7 +91,6 @@ export class RoxState {
   #spectrum: SpectrumState | null = null;
 
   #time = 0;
-  /** What the newest signals line said of playback, or null from a rox that doesn't say. */
   #playingLine: boolean | null = null;
   #movedAgo = Infinity;
   #played = 0;
@@ -130,12 +102,11 @@ export class RoxState {
 
   #declared: readonly Setting[] = [];
   #settings: Record<string, SettingValue> = {};
-  /** Keys changed since the host last asked, for the visual's `settings` hook. */
+
   #changed = new Set<string>();
 
   #paletteFrom: Record<Key, THREE.Color>;
   #paletteTo: Record<Key, THREE.Color>;
-  /** The one colour each optional key wears while rox names it, so a visual can hold on to it. */
   #optional: Record<typeof OPTIONAL_KEYS[number], THREE.Color>;
   #darkFrom = 1;
   #paletteAt = PALETTE_EASE;
@@ -202,33 +173,20 @@ export class RoxState {
     this.rox = this.#out;
   }
 
-  /** The picture's new size, after the host has resized what it draws into. */
   resize(width: number, height: number): void {
     this.#out.width = width;
     this.#out.height = height;
   }
 
-  /**
-   * The settings the manifest declares. Every key gets its default, or the
-   * value it held before when the new declaration still takes it, as rox
-   * holds a target's stored values to a manifest that changed.
-   */
   declare(settings: readonly Setting[]): void {
     this.#declared = settings;
     this.#apply(valuesFor(settings, this.#settings), false);
   }
 
-  /**
-   * The whole set of settings, from hello or a settings line, held to the
-   * declaration: a key it doesn't name is left out, and a value it doesn't
-   * take reads as the default. rox has done that already, so this only
-   * matters for a host that isn't rox.
-   */
   takeSettings(values: Readonly<Record<string, unknown>> | null): void {
     this.#apply(valuesFor(this.#declared, values), true);
   }
 
-  /** The keys changed since the last call, and none until the next change. */
   changedSettings(): string[] {
     const keys = [...this.#changed];
     this.#changed.clear();
@@ -245,7 +203,6 @@ export class RoxState {
     Object.assign(this.#settings, next);
   }
 
-  /** Takes one of rox's lines in. Lines arrive between frames, any number of them. */
   take(message: Message): void {
     switch (message.type) {
       case "pool":
@@ -269,16 +226,11 @@ export class RoxState {
         break;
 
       default:
-        // hello, size, cover and pause belong to the host.
         break;
     }
   }
 
-  /**
-   * The cover's 256 by 256 RGBA pixels as rox wrote them, top row first, or
-   * null for no cover. The texture keeps them bottom row first, the way
-   * three's UVs read a DataTexture, so a cover shows upright.
-   */
+  /** rox writes the cover top row first, and three's UVs read a DataTexture bottom row first. */
   cover(pixels: Uint8Array | null): void {
     if (pixels === null) {
       this.#out.cover = null;
@@ -296,23 +248,16 @@ export class RoxState {
     this.#out.cover = texture;
   }
 
-  /**
-   * rox lent the spectrum: `rox.spectrum` is there from now on, all zeros
-   * until the first rows, and bass, mid, high, level and the host's own beat
-   * read it instead of the pool.
-   */
   lendSpectrum(): void {
     this.#spectrum ??= new SpectrumState(this.#three);
     this.#out.spectrum = this.#spectrum.out;
   }
 
-  /** The newest rows from the spectrum mapping, each 0 to 1, and whether music played as rox wrote them. */
   spectrum(log: ArrayLike<number>, linear: ArrayLike<number>, playing: boolean): void {
     this.lendSpectrum();
     this.#spectrum!.take(log, linear, playing);
   }
 
-  /** Moves everything on by `dt` seconds, for the frame about to be drawn. */
   step(dt: number): Rox {
     const out = this.#out;
     this.#quiet += dt;
@@ -322,7 +267,6 @@ export class RoxState {
     out.elapsed += dt;
     out.frame += 1;
 
-    // Raw readings, or silence once the lines have stopped.
     const stale = this.#quiet > STALE;
     const value = (i: number | undefined) =>
       i === undefined || stale ? 0 : clamp01(this.#signals[i]?.value ?? 0);
@@ -330,8 +274,6 @@ export class RoxState {
     const spectrum = this.#spectrum;
     spectrum?.step(dt);
 
-    // A pulse can come and go between two frames, so each signal's peak is
-    // the highest since the last frame. With no line since, it's the newest.
     let pulse = 0;
     this.#signals.forEach((signal, i) => {
       signal.peak = this.#fresh ? this.#rising[i] ?? signal.value : signal.value;
@@ -340,9 +282,6 @@ export class RoxState {
     this.#fresh = false;
     if (stale) pulse = 0;
 
-    // The bands from the spectrum when rox lends it, smoothed already, or
-    // from the pool, which rox has smoothed. The beat reads the spectrum's
-    // rows before smoothing, as rox's own onset reads the band.
     let raw: number[];
     let level: number;
     let kick: number;
@@ -361,12 +300,9 @@ export class RoxState {
     }
     const adapted = [...raw, level].map((v, i) => this.#ranges[i].adapt(v, dt));
 
-    // rox's onset fired when its pulse jumps, not while it decays.
     const onset = pulse >= ONSET_FIRES && pulse > this.#lastPulse + ONSET_JUMP;
     this.#lastPulse = pulse;
 
-    // The beat's gate wants the loudest bin, the pool level's own measure,
-    // so quiet music stays calm whichever source the bands come from.
     const own = this.#beat.step({ low: kick, level: loudest, place: adapted[0], onset }, dt);
     this.#own = Math.max(this.#own * (1 - Math.min(BEAT_DECAY * dt, 1)), own);
 
@@ -421,8 +357,6 @@ export class RoxState {
   #readings(values: number[], time: number, playing: boolean | null): void {
     this.#playingLine = playing;
 
-    // The first line after a frame starts the peaks again, and the ones
-    // after it keep the highest.
     values.forEach((value, i) => {
       const signal = this.#signals[i];
       if (signal === undefined) return;
@@ -432,8 +366,6 @@ export class RoxState {
     });
     this.#fresh = true;
 
-    // The position moving is music playing. A jump bigger than a few frames
-    // is a seek, which plays nothing.
     if (this.#playedFrom !== null) {
       const moved = time - this.#playedFrom;
       if (moved > 0 && moved < 0.25) this.#played += moved;
@@ -441,8 +373,7 @@ export class RoxState {
     }
     this.#playedFrom = time;
 
-    // rox wraps a total at 1. The phase carries on past it instead of
-    // snapping back.
+    // rox wraps a total at 1, and the phase carries on past it.
     const totalAt = this.#kinds.findIndex((kind) => kind.is === "total");
     const now = values[totalAt];
     if (totalAt >= 0 && now !== undefined) {
@@ -464,15 +395,11 @@ export class RoxState {
     const from = this.#paletteFrom;
     const to = this.#paletteTo;
 
-    // A change mid-ease starts from wherever the colours are now.
     for (const key of EASED_KEYS) {
       from[key].copy(palette[key]);
       if (HEX.test(line[key])) to[key].set(line[key]);
     }
 
-    // An optional colour that comes eases in from what it stands beside:
-    // the stage from the ground it replaces, a cover's colour from the
-    // accent. One that goes is gone at once, and the ground eases on.
     for (const key of OPTIONAL_KEYS) {
       const hex = line[key];
       if (hex === null || !HEX.test(hex)) {

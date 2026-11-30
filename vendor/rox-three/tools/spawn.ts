@@ -1,7 +1,4 @@
-// Deno refuses a scoped --allow-run to any child that would inherit
-// LD_LIBRARY_PATH or the like, since those can load code into it. The dev
-// shell sets LD_LIBRARY_PATH for the Vulkan loader, so children get the
-// environment without the loader variables, which ffmpeg and deno don't need.
+// Deno refuses a scoped --allow-run to a child that inherits LD_LIBRARY_PATH, so children get the environment without it.
 
 const LOADER = /^(LD_|DYLD_)/;
 

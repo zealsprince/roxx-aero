@@ -1,15 +1,3 @@
-// Refreshes vendor/rox-three/ from a rox-three checkout, the sibling folder
-// unless another is named:
-//
-//   deno task vendor [path to rox-three]
-//
-// Only what this repo runs is copied: the host and everything it imports,
-// the headless preview, the packager and its packer, the shoot tool, and the
-// stand-in's measuring wrapper and the driver that stands between them.
-// The copy is replaced whole, so a file rox-three dropped goes too, and
-// vendor/rox-three/SOURCE records its version, where it came from and a hash
-// of it.
-
 const PICK = [
   "src/",
   "preview/headless.ts",
@@ -57,7 +45,6 @@ for (const file of copied) {
   await Deno.mkdir(`${into}/${file.replace(/\/[^/]*$/, "")}`, { recursive: true });
   await Deno.writeFile(`${into}/${file}`, bytes);
 
-  // One hash over every file's path and contents, so two copies compare.
   const digest = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new Uint8Array([...new TextEncoder().encode(file), ...bytes])),
   );

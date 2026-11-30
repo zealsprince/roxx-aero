@@ -1,22 +1,4 @@
-"""Stands between rox's stand-in host and a renderer, adding the lines the
-stand-in doesn't send: palettes switched mid-run, light and dark, and the
-pointer as a person uses it, with drags of the left and middle buttons, a
-right click and scrolls both ways.
-
-The stand-in (examples/renderers/standin.py in rox's repository) sends one
-palette and a short pointer script: moves, one left press and release, one
-scroll and a leave. This passes everything it sends through untouched, its
-fds included, and writes its own lines between, held back while the
-renderer is paused as rox holds its own.
-
-    python3 standin.py --resizes --palette --spectrum --seconds 60 \\
-        -- python3 tools/drive.py --seconds 60 -- dist/rox-three-field/bin/rox-three \\
-        dist/rox-three-field/rox-three.js
-
-`--seconds` is the stand-in's, so the script lands between the stand-in's
-own pointer moves (20 to 40% of the run) and its pause (60%). Linux and
-macOS, the standard library alone.
-"""
+"""Stands between rox's stand-in host and a renderer, adding palette switches and pointer gestures."""
 
 import argparse
 import json
@@ -26,10 +8,6 @@ import sys
 import threading
 import time
 
-# rox's stock themes as a Renderer panel at full Surface Opacity sends them
-# (`palette_line` in rox's canvas/target.rs), and the one song theming took
-# from a navy cover, as rox sent it in a headless run (its stage was the
-# untinted theme's, left out here).
 DARK = {
     "background": "#121212", "surface": "#181818", "text": "#c0c0c0", "muted": "#808080",
     "accent": "#ffb300", "highlight": "#facc15", "dark": True, "stage": "#121212",
@@ -45,7 +23,6 @@ NAVY = {
 
 
 def drag(at, x, y, x2, y2, seconds, button):
-    """A press, moves every 16 ms eased at both ends, and the release."""
     out = [(at, {"kind": "move", "x": x, "y": y}), (at, {"kind": "down", "x": x, "y": y, "button": button})]
     steps = max(int(seconds * 60), 1)
     for i in range(1, steps + 1):
@@ -65,7 +42,6 @@ def click(at, x, y, button="left"):
 
 
 def script(seconds):
-    """(seconds, line) pairs, in order."""
     s = seconds
     pointer = []
     for i in range(30):
@@ -100,7 +76,6 @@ def main():
     if not command:
         sys.exit("drive: give the renderer's command after --")
 
-    # Every handle rox names in the environment goes through at its number.
     fds = [int(os.environ[name]) for name in ("ROX_FRAMES_FD", "ROX_COVER_FD", "ROX_TEXTURE_FD", "ROX_SPECTRUM_FD")
            if os.environ.get(name, "").isdigit()]
     child = subprocess.Popen(command, stdin=subprocess.PIPE, pass_fds=fds)
@@ -116,8 +91,6 @@ def main():
             pass
 
     def forward():
-        # The stand-in's lines, untouched. A pause holds this script's lines
-        # back as rox holds its own, and the resume lets the palette through.
         for raw in sys.stdin.buffer:
             with lock:
                 try:
@@ -157,8 +130,6 @@ def main():
             if not state["paused"]:
                 send(line)
             elif "palette" in line:
-                # rox drops pointer events that wait out a pause, and sends
-                # the newest palette once it resumes.
                 state["held"] = [line]
 
     reader.join()

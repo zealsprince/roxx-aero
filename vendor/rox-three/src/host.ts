@@ -1,7 +1,4 @@
-// The host rox runs for a render target: it reads rox's lines, maps rox's
-// shared memory, draws the visual with three, reads each frame back and
-// writes it into a slot. The contract is rox's renderer guide,
-// docs/03-implementation/11-renderers.md in the rox repository.
+// The contract is rox's renderer guide, docs/03-implementation/11-renderers.md in the rox repository.
 
 import * as THREE from "three/webgpu";
 
@@ -29,19 +26,14 @@ import { Stage } from "./stage.ts";
 import type { Manifest, Rox, Visual, VisualScene } from "./visual.ts";
 import { type CoverHello, Lines, type Message, parse, type Size, type SpectrumHello } from "./wire.ts";
 
-/** Frames a second, on this host's own clock. rox doesn't say the display's rate. */
 const RATE = 60;
-/** The longest step a visual is handed, so a stall doesn't fling everything forward. */
 const MAX_DT = 0.1;
-/** How long to wait for hello, the first line rox writes. */
 const HELLO_WITHIN = 5000;
-/** How often a timing line goes to rox's log, in seconds. */
 const LOG_EVERY = 10;
 
 const encoder = new TextEncoder();
 
 function log(line: string): void {
-  // stderr goes to rox's log a line at a time.
   Deno.stderr.writeSync(encoder.encode(`rox-three: ${line}\n`));
 }
 
@@ -56,14 +48,11 @@ function envNumber(name: string): number {
   return value;
 }
 
-/** stdin, read on its own so a frame never waits on a line. */
 class Inbox {
   paused = false;
   closed = false;
   hello: Extract<Message, { type: "hello" }> | null = null;
-  /** The newest cover line's counter, until the host reads it. */
   coverSeq: number | null | undefined = undefined;
-  /** The newest size line's size, until the host draws at it. */
   size: Size | null = null;
 
   #state: RoxState;
@@ -85,7 +74,6 @@ class Inbox {
     this.#notify();
   }
 
-  /** Resolves on the next line or the close. */
   next(): Promise<void> {
     return new Promise((resolve) => this.#wake.push(resolve));
   }
@@ -118,7 +106,6 @@ class Inbox {
   }
 }
 
-/** Running sums for the timing line. */
 class Timing {
   frames = 0;
   render = 0;
@@ -128,7 +115,6 @@ class Timing {
   worst = 0;
   #since = performance.now();
 
-  /** The line for the last span, if one is due, and a fresh span after it. `gpu` says what's held on the GPU. */
   due(now: number, gpu: string): string | null {
     const seconds = (now - this.#since) / 1000;
     if (seconds < LOG_EVERY) return null;
@@ -145,7 +131,6 @@ class Timing {
     return line;
   }
 
-  /** Leaves a pause out of the span, so its frame rate is the drawing's. */
   skip(ms: number): void {
     this.#since += ms;
   }
@@ -155,11 +140,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, Math.
 
 const mb = (bytes: number) => (bytes / 1048576).toFixed(0);
 
-/**
- * The process's memory for the timing line. Deno reads its RSS from
- * /proc/self, which rox's sandbox denies, and then answers 0: the line says
- * so instead of printing a size it didn't read. V8's heap comes from V8.
- */
+/** rox's sandbox denies /proc/self, where Deno reads RSS, and Deno then returns 0. */
 function memory(): string {
   try {
     const { rss, heapUsed } = Deno.memoryUsage();
@@ -171,16 +152,11 @@ function memory(): string {
   }
 }
 
-/**
- * Runs `visual` for rox until stdin closes. `manifest` gives the settings it
- * declares, whose defaults it reads when rox sends none.
- */
 export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<never> {
   if (Deno.env.get("ROX_RENDER_API") !== "1") {
     log(`ROX_RENDER_API is ${Deno.env.get("ROX_RENDER_API") ?? "unset"}, and this host speaks 1`);
   }
 
-  // The mapping's size: the most a frame can be.
   const mapWidth = envNumber("ROX_FRAMES_WIDTH");
   const mapHeight = envNumber("ROX_FRAMES_HEIGHT");
   const tooBig = badSize(mapWidth, mapHeight);
@@ -191,16 +167,12 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
   const inbox = new Inbox(state);
   inbox.pump().catch((error) => fail(`stdin: ${error}`));
 
-  // hello is always first.
   const helloBy = performance.now() + HELLO_WITHIN;
   while (inbox.hello === null && !inbox.closed && performance.now() < helloBy) {
     await Promise.race([inbox.next(), sleep(helloBy - performance.now())]);
   }
   const hello = inbox.hello ?? fail("no hello from rox");
 
-  // A rox that resizes this renderer names the mapping under `frames` and
-  // the size to draw at, which can be smaller. One that doesn't, an older
-  // rox or a manifest without `resizes`, draws at the mapping's size.
   const resizes = hello.frames !== null;
   if (resizes) {
     if (hello.frames!.width !== mapWidth || hello.frames!.height !== mapHeight) {
@@ -221,7 +193,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
   }
   state.resize(width, height);
 
-  // hello's settings are where the visual starts, not a change to tell it of.
   state.takeSettings(hello.settings);
   state.changedSettings();
 
@@ -234,14 +205,12 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
   if (spectrum !== null) state.lendSpectrum();
 
   const { renderer, target } = await headlessRenderer(width, height);
-  // The visual's settings type is its own declaration's, which the state
-  // holds to that declaration.
+
   const rox = state.rox as unknown as Rox<S>;
   const scene = await visual(THREE, rox);
   const stage = new Stage(THREE, renderer, scene as VisualScene);
   stage.resize(width, height);
 
-  // The target's GPU texture exists once something has been drawn into it.
   stage.render();
   const readback = new Readback(renderer, target);
   const timing = new Timing();
@@ -251,12 +220,10 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
       : `started at ${width}x${height}`,
   );
 
-  // The sizes rox takes a frame at: the one it told last, and the one
-  // before, since a frame drawn just before the size line is still whole.
+  // rox takes a frame at the size it told last or the one before: a frame drawn just before a size line is whole.
   let told: Size[] = [{ width, height }];
   const takes = (w: number, h: number) => told.some((size) => size.width === w && size.height === h);
 
-  /** Copies frame `ready` into its slot and announces it, once its readback has mapped. */
   const deliver = async (ready: number): Promise<number> => {
     let waited = 0;
     const asked = performance.now();
@@ -265,7 +232,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
       const mapped = performance.now();
       waited = mapped - asked;
 
-      // A frame from two sizes ago would be refused, so it never goes.
       if (!takes(read.width, read.height)) return;
 
       const slot = writer.write(
@@ -283,7 +249,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
     return waited;
   };
 
-  /** Draws at a size rox told, from the next frame on. Answers how long it took, in ms. */
   const resize = async (size: Size): Promise<number | null> => {
     const w = Math.min(size.width, mapWidth);
     const h = Math.min(size.height, mapHeight);
@@ -295,8 +260,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
     const began = performance.now();
     told = [{ width: w, height: h }, { width, height }];
 
-    // The frames in flight were drawn at the size before, which rox still
-    // takes, and the buffers they're in may be replaced.
     for (const frame of readback.pendingFrames()) await deliver(frame);
 
     resizeHeadless(renderer, target, w, h);
@@ -316,8 +279,7 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
 
   while (!inbox.closed) {
     if (inbox.paused) {
-      // Nothing is drawn or announced while paused: rox reads no stdout
-      // then, and a renderer that keeps announcing blocks on the full pipe.
+      // rox reads no stdout while paused, and a renderer that keeps announcing blocks on the full pipe.
       const pausedAt = performance.now();
       await readback.drain();
       while (inbox.paused && !inbox.closed) await inbox.next();
@@ -328,8 +290,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
       continue;
     }
 
-    // A size line, from a rox that resizes this renderer. One that doesn't
-    // never sends one, and a stray one is let go.
     if (inbox.size !== null) {
       const size = inbox.size;
       inbox.size = null;
@@ -343,7 +303,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
       }
     }
 
-    // A change of settings reaches the visual before its update.
     const changed = state.changedSettings();
     if (changed.length > 0) scene.settings?.(rox, changed as (keyof S & string)[]);
 
@@ -351,8 +310,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
     const dt = Math.min((start - last) / 1000, MAX_DT);
     last = start;
 
-    // A cover counter rox has finished writing. A torn read waits for the
-    // next frame: rox is writing it again, and its line is on its way.
     if (inbox.coverSeq !== undefined) {
       if (inbox.coverSeq === null || cover === null) {
         state.cover(null);
@@ -363,8 +320,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
       }
     }
 
-    // The spectrum has no line on the wire: it's read whenever a frame is
-    // drawn. A torn read keeps the rows from the read before.
     if (spectrum !== null) {
       const read = readSpectrum(spectrum.block, spectrum.layout, spectrumRows.log, spectrumRows.linear);
       if (read.is === "whole" && read.seq !== spectrumRows.seq) {
@@ -379,8 +334,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
     readback.submit(n);
     const drawn = performance.now();
 
-    // The first frame at a new size makes the new textures and pipelines,
-    // so it goes in the resize's line.
     if (resized !== null) {
       log(
         `drawing at ${resized.size}: ${resized.ms.toFixed(1)} ms to resize, ${
@@ -390,7 +343,6 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
       resized = null;
     }
 
-    // The frame from two frames ago is mapped by now, or nearly.
     const ready = n - 2;
     let waited = 0;
     if (ready >= 0 && readback.pending(ready)) waited = await deliver(ready);
@@ -407,13 +359,11 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
     const line = timing.due(performance.now(), gpu);
     if (line !== null) log(line);
 
-    // Paced on this host's clock. Behind, it doesn't race to catch up.
     n += 1;
     due = Math.max(due + 1000 / RATE, performance.now());
     await sleep(due - performance.now());
   }
 
-  // stdin closed: rox wants this process gone.
   Deno.exit(0);
 }
 

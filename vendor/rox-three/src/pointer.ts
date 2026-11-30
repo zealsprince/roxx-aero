@@ -1,13 +1,3 @@
-// The pointer as a visual reads it, built from rox's pointer lines. Lines
-// arrive between frames, any number of them, and the host steps this once a
-// frame, so a press and its release inside one frame still show as both, and
-// a drag is told from a click by how far the pointer went while held.
-//
-// rox sends the pointer only while it's over the picture, outside design
-// mode, and never to a backdrop. A Renderer panel keeps the right button for
-// its own menu. So nothing here is anything a visual can count on: with no
-// pointer, `over` stays false and every edge stays quiet.
-
 import type * as THREE from "three/webgpu";
 
 import { orbitOf } from "./orbit.ts";
@@ -17,57 +7,35 @@ export type PointerButton = "left" | "middle" | "right" | "back" | "forward";
 
 export const BUTTONS: readonly PointerButton[] = ["left", "middle", "right", "back", "forward"];
 
-/** One of rox's pointer lines, in the order it came. */
 export interface PointerEvent {
   readonly kind: "move" | "down" | "up" | "scroll" | "leave";
-  /** Where it happened, 0 to 1 from the picture's top left. A leave keeps the last place. */
   readonly x: number;
   readonly y: number;
-  /** The button a `down` or `up` names, else null. */
   readonly button: PointerButton | null;
-  /** A scroll's lines, across and down as rox sends them. 0 for anything else. */
   readonly dx: number;
   readonly dy: number;
 }
 
 export interface Pointer {
-  /** Whether the pointer is over the picture now. */
   readonly over: boolean;
-  /** 0 to 1 across the picture from its left, where it was last seen. */
   readonly x: number;
-  /** 0 to 1 down the picture from its top, where it was last seen. */
+  /** 0 to 1 from the picture's top, where it was last seen. */
   readonly y: number;
-  /** Which buttons are held now. A leave lets go of all of them. */
   readonly buttons: Readonly<Record<PointerButton, boolean>>;
-  /** The left button is held. */
   readonly down: boolean;
-  /** How far it moved since the last frame, in the same 0 to 1 units, while over the picture. */
   readonly moved: { readonly x: number; readonly y: number };
-  /** The lines scrolled since the last frame, summed, as rox sends them: `y` above 0 is the wheel turned up. */
+  /** Lines scrolled since the last frame. `y` above 0 is the wheel turned up. */
   readonly scroll: { readonly x: number; readonly y: number };
-  /** Every line since the last frame, oldest first. */
+
   readonly events: readonly PointerEvent[];
-  /** `button` went down since the last frame. */
   pressed(button?: PointerButton): boolean;
-  /** `button` came up since the last frame, or was let go by a leave. */
   released(button?: PointerButton): boolean;
-  /** `button` came up since the last frame having barely moved since it went down. */
   clicked(button?: PointerButton): boolean;
-  /** `button` is held and has moved past a click's slop since it went down. */
   dragging(button?: PointerButton): boolean;
-  /** The point in normalised device coordinates, -1 to 1 with y up, for three's `Raycaster`. */
   ndc(into?: THREE.Vector2): THREE.Vector2;
-  /**
-   * A raycaster through the point from `camera` as it's drawn this frame,
-   * the scene's orbit included. The same one each call, set again.
-   */
   raycaster(camera: THREE.Camera): THREE.Raycaster;
 }
 
-/**
- * How far a held button can move and still count as a click, as a share
- * of the picture's height. About 6 pixels in a 720-pixel picture.
- */
 export const CLICK_SLOP = 0.008;
 
 type Flags = Record<PointerButton, boolean>;
@@ -94,7 +62,6 @@ export class PointerState implements Pointer {
   #released: Flags = none();
   #clicked: Flags = none();
   #dragged: Flags = none();
-  /** Where each held button went down, for telling a drag from a click. */
   #from: Record<PointerButton, { x: number; y: number } | null> = {
     left: null,
     middle: null,
@@ -114,7 +81,6 @@ export class PointerState implements Pointer {
     return this.buttons.left;
   }
 
-  /** One of rox's pointer lines, kept for the next step. */
   take(kind: string, x: number | null, y: number | null, button: string | null, dx = 0, dy = 0): void {
     if (kind !== "move" && kind !== "down" && kind !== "up" && kind !== "scroll" && kind !== "leave") return;
 
@@ -129,11 +95,6 @@ export class PointerState implements Pointer {
     });
   }
 
-  /**
-   * Turns the lines since the last step into this frame's state. `aspect` is
-   * the picture's width over its height, so the click slop is a distance on
-   * the picture rather than a share of each side.
-   */
   step(aspect: number): void {
     const startX = this.x;
     const startY = this.y;
@@ -154,7 +115,6 @@ export class PointerState implements Pointer {
       this.events.push(event);
 
       if (event.kind === "leave") {
-        // A leave ends any press, and none of them was a click.
         for (const button of BUTTONS) {
           if (this.buttons[button]) this.#released[button] = true;
           this.#let(button);
@@ -182,8 +142,6 @@ export class PointerState implements Pointer {
         this.#dragged[button] = false;
         this.#from[button] = { x: event.x, y: event.y };
       } else if (this.buttons[button]) {
-        // An up with no down before it is a press that started elsewhere,
-        // which is neither a release of anything held here nor a click.
         this.#released[button] = true;
         this.#clicked[button] = !this.#dragged[button];
         this.#let(button);
@@ -220,8 +178,6 @@ export class PointerState implements Pointer {
   raycaster(camera: THREE.Camera): THREE.Raycaster {
     this.#raycaster ??= new this.#three.Raycaster();
 
-    // The ray goes from the camera as it's drawn, which an orbit turns
-    // after the visual's update, so it's turned the same way for the cast.
     const orbit = orbitOf(camera);
     orbit?.apply();
     camera.updateMatrixWorld();
@@ -232,7 +188,6 @@ export class PointerState implements Pointer {
     return this.#raycaster;
   }
 
-  /** Marks each held button dragged once the pointer has gone past the slop from where it went down. */
   #travel(aspect: number): void {
     for (const button of BUTTONS) {
       const from = this.#from[button];

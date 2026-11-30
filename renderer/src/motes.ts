@@ -1,10 +1,3 @@
-// Small lights, all in one additive draw: dust drifting in the sunlight,
-// soft bokeh discs far behind, four-point star glints on the bubbles'
-// highlights when the highs ring, and the sparkles a bubble bursts into.
-// The highs make the dust and bokeh twinkle. Each mote is a camera-facing
-// quad whose shader draws its shape from its kind. The dust drifts aside
-// from the pointer and rides a drag's air the way the bubbles do.
-
 import type * as THREE from "three/webgpu";
 
 import type { Bubbles, Touch } from "./bubbles.ts";
@@ -14,12 +7,10 @@ const DUST = 150;
 const BOKEH = 22;
 const SPARKS = 220;
 export const MAX = DUST + BOKEH + SPARKS;
-/** Dust drawn at each quality level. Sparks are few and short-lived, so they stay. */
 const DUST_AT = [150, 90, 40];
 
 const KIND = { dust: 0, bokeh: 1, star: 2, spark: 3 } as const;
 
-/** How far round the pointer dust drifts aside, and round a drag's path rides its air, as a fraction of the picture's height. */
 const SHY_RADIUS = 0.16;
 const STIR_RADIUS = 0.3;
 
@@ -32,11 +23,9 @@ interface Mote {
   vy: number;
   size: number;
   phase: number;
-  /** Seconds left for a star or a spark, which fade as they go. */
   life: number;
   span: number;
   hue: number;
-  /** What the pointer adds to its drift, in world units a second, fading. */
   px: number;
   py: number;
 }
@@ -104,8 +93,6 @@ export class Motes {
         TSL.select(kind.lessThan(1.5), bokeh, star),
       );
 
-      // Sparks take a rainbow hue, stars and dust stay near white, bokeh
-      // takes the soft aqua of the look's own.
       const rainbow = TSL.cos(TSL.vec3(0, 0.33, 0.67).add(hue).mul(Math.PI * 2)).mul(0.35).add(0.75);
       const tint = TSL.select(
         kind.greaterThan(2.5),
@@ -153,7 +140,6 @@ export class Motes {
     return m;
   }
 
-  /** A burst of sparks where a bubble popped. */
   burst(x: number, y: number, z: number, radius: number): void {
     const count = 8 + Math.round(radius * 18);
     for (let k = 0; k < count; k++) {
@@ -178,7 +164,6 @@ export class Motes {
     }
   }
 
-  /** A star glint at a point, for a bubble's highlight. */
   glint(at: Float32Array, size: number): void {
     const m = this.#motes[this.#nextSpark];
     this.#nextSpark = this.#nextSpark + 1 >= MAX ? DUST + BOKEH : this.#nextSpark + 1;
@@ -198,8 +183,6 @@ export class Motes {
   }
 
   update(f: Frame, bubbles: Bubbles, touch: Touch): void {
-    // The highs ringing light star glints on a few bubbles' highlights; at
-    // rest one comes now and then, so the glass still catches the sun.
     const rise = f.high - this.#highWas;
     this.#highWas = f.high;
     this.#idleGlint -= f.dt;
@@ -210,8 +193,6 @@ export class Motes {
       if (at !== null) this.glint(at, 0.35 + f.high * 0.5);
     }
 
-    // A bubble whose note just came catches a glint, so a melody shows as
-    // glints running across the picture with it.
     for (const index of bubbles.singing.slice(0, 4)) {
       const at = bubbles.glintOf(index);
       if (at !== null) this.glint(at, 0.45);
@@ -269,7 +250,6 @@ export class Motes {
     this.object.count = slot;
   }
 
-  /** A dust mote near the pointer drifts aside from it, and one near a drag's path rides its air. */
   #touch(m: Mote, touch: Touch, dt: number, h: number, w: number): void {
     const at = touch.at!;
     const p = this.#scratch.set(m.x, m.y, m.z).project(this.#camera);

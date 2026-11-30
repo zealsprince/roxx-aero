@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
-"""Checks dist/roxr-aero.roxr and dist/Aero.roxw with `rox --check`, which
-reads each file the way installing it does, in a scratch data folder of its
-own, with no rox running and no window.
+"""usage: python3 tools/check_offline.py <rox>
 
-    python3 tools/check_offline.py <rox>
-
-rox loads the renderer only with deno on its PATH, so run this from the dev
-shell. It also checks the renderer under the names it had before rox gave
-renderers their own, its manifest as plugin.json, is refused with rox's line.
+Run it from the dev shell: rox loads the renderer only with deno on its PATH.
 """
 
 import json
@@ -28,7 +22,6 @@ def fail(why):
 
 
 def check(rox, path):
-    """rox's report on `path`, and whether it passed by its exit code."""
     done = subprocess.run([rox, "--check", path], capture_output=True, text=True)
     if done.returncode not in (0, 1):
         fail(f"rox --check {path} exited {done.returncode}: {done.stderr.strip()}")
@@ -64,7 +57,6 @@ def main(rox):
     expect(report, "Aero.roxw", ok=True, format="roxw", requires=[ID])
     print(f"Aero.roxw: a workspace requiring {', '.join(report['requires'])}")
 
-    # The same renderer with its manifest under the old name, in both extensions.
     with tempfile.TemporaryDirectory() as scratch:
         for ext in ("roxr", "roxp"):
             old = os.path.join(scratch, f"{ID}.{ext}")

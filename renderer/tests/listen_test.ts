@@ -3,7 +3,6 @@ import { binAt, Listener, WIDTH } from "../src/listen.ts";
 
 const DT = 1 / 60;
 
-/** A log row with one tone at `hz`, lighting its bin and a neighbour either side. */
 function tone(hz: number, level: number): Float32Array {
   const row = new Float32Array(128);
   const bin = Math.round((128 * Math.log(hz / 20)) / Math.log(1000));
@@ -33,8 +32,7 @@ Deno.test("a quiet track fills the row as a loud one does", () => {
     for (let i = 0; i < 600; i++) listener.update(tone(500, level), true, DT, i * DT);
     return Math.max(...listener.row);
   };
-  // A tone three bins wide stays a little under the ceiling once the row is
-  // blurred, so what matters is that quiet and loud land alike.
+
   const [quiet, loud] = [peak(0.45), peak(0.95)];
   assert(quiet > 0.6 && Math.abs(quiet - loud) < 0.12, `${quiet} ${loud}`);
 });

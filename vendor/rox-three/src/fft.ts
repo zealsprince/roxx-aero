@@ -1,14 +1,9 @@
-// A 2048-point FFT of mono audio, read the way rox's hub reads one: each
-// bin's magnitude in decibels against a full-scale sine.
-
 export const FFT_SIZE = 2048;
 
-/** Below this a bin counts as silence, far under the -66 dB the bands start at. */
 const FLOOR_DB = -160;
 
 export class Spectrum {
   readonly size: number;
-  /** Each bin's level in dB, bins 0 to size / 2, refreshed by `analyse`. */
   readonly db: Float32Array;
 
   #window: Float32Array;
@@ -25,9 +20,6 @@ export class Spectrum {
     this.#re = new Float32Array(size);
     this.#im = new Float32Array(size);
 
-    // A Hann window. A full-scale sine's bin then reads size / 4 before
-    // scaling, half of size / 2 for the window's mean, so dividing by that
-    // makes it 0 dB.
     this.#window = Float32Array.from(
       { length: size },
       (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size),
@@ -46,7 +38,6 @@ export class Spectrum {
     this.#sin = Float32Array.from({ length: size / 2 }, (_, i) => Math.sin((-2 * Math.PI * i) / size));
   }
 
-  /** Analyses the `size` samples ending at `end` in `samples`; samples before 0 count as silence. */
   analyse(samples: Float32Array, end: number): Float32Array {
     const n = this.size;
     const re = this.#re;
@@ -59,7 +50,6 @@ export class Spectrum {
       im[this.#reverse[i]] = 0;
     }
 
-    // Iterative radix-2, in place.
     for (let span = 2; span <= n; span *= 2) {
       const half = span / 2;
       const step = n / span;

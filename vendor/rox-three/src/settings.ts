@@ -1,42 +1,24 @@
-// A visual's own settings, declared in its manifest and set by the user on
-// each render target. The rules are rox's (`check` and `values` in
-// rox-plugins/src/renderer_settings.rs, and the guide's Settings section):
-// the packager holds a declaration to them so a bad one fails at package
-// time rather than on rox's Renderers page, and the host holds every value
-// to the declaration the way rox does before a visual reads it.
-
 export type SettingValue = string | number | boolean;
 
 export interface Choice {
-  /** What the visual reads in `rox.settings`. At most 64 bytes. */
   readonly value: string;
-  /** What the user is shown. Plain text, at most 48 characters. */
   readonly label: string;
 }
 
 interface Common {
-  /** A lowercase letter, then lowercase letters, digits and underscores, 32 bytes at most. */
   readonly key: string;
-  /** The row's name in rox's inspector and the Renderer panel's settings. Plain text, at most 48 characters. */
   readonly title: string;
-  /**
-   * `line`, the default, hands a change to the running visual. `restart`
-   * starts it again with the new value, for something it reads only once.
-   */
   readonly apply?: "line" | "restart";
 }
 
 export interface EnumSetting extends Common {
   readonly type: "enum";
-  /** 1 to 32 choices, offered in this order. */
   readonly choices: readonly Choice[];
-  /** One of the choices' values. Left out: the first. */
   readonly default?: string;
 }
 
 export interface BoolSetting extends Common {
   readonly type: "bool";
-  /** Left out: false. */
   readonly default?: boolean;
 }
 
@@ -44,19 +26,12 @@ export interface NumberSetting extends Common {
   readonly type: "number";
   readonly min: number;
   readonly max: number;
-  /** A value lands on the nearest `min + k * step`. Left out, any number in the range. */
   readonly step?: number;
-  /** Left out: `min`. */
   readonly default?: number;
 }
 
 export type Setting = EnumSetting | BoolSetting | NumberSetting;
 
-/**
- * The values a declaration gives `rox.settings`: a union of the choices for
- * an enum, a boolean, a number. A manifest written `as const satisfies
- * Manifest` types `rox.settings` exactly.
- */
 export type SettingsOf<M extends { readonly settings?: readonly Setting[] }> = M["settings"] extends
   readonly Setting[] ? {
     readonly [S in M["settings"][number] as S["key"]]: S extends EnumSetting ? S["choices"][number]["value"]
@@ -81,7 +56,6 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-/** Why `text` can't be a row's name, or null when it can. */
 function plain(text: unknown): string | null {
   if (typeof text !== "string" || text.trim() === "") return "is empty";
   if ([...text.trim()].length > TEXT_MAX) return `is over ${TEXT_MAX} characters`;
@@ -89,10 +63,6 @@ function plain(text: unknown): string | null {
   return null;
 }
 
-/**
- * `value` as rox hands it to the visual, or undefined when the setting
- * doesn't take it. A number off its step lands on the nearest one.
- */
 export function accept(setting: Setting, value: unknown): SettingValue | undefined {
   switch (setting.type) {
     case "enum":
@@ -111,7 +81,6 @@ export function accept(setting: Setting, value: unknown): SettingValue | undefin
   }
 }
 
-/** The value a target holds until the user picks one. */
 export function defaultOf(setting: Setting): SettingValue {
   const given = setting.default === undefined ? undefined : accept(setting, setting.default);
   if (given !== undefined) return given;
@@ -126,11 +95,6 @@ export function defaultOf(setting: Setting): SettingValue {
   }
 }
 
-/**
- * Every declared key with the stored value where the declaration takes it
- * and the default where it doesn't, as rox's `values` works them out. A key
- * the declaration doesn't name is left out.
- */
 export function valuesFor(
   settings: readonly Setting[],
   stored: Readonly<Record<string, unknown>> | null,
@@ -145,12 +109,6 @@ export function valuesFor(
   return out;
 }
 
-/**
- * Why rox would refuse this declaration, worded for the author, or null when
- * it takes it. One reason, as rox gives one. It's stricter than rox in one
- * place: rox skips a type it doesn't know, so a typo would ship a setting
- * nobody sees, and this refuses it instead.
- */
 export function badSettings(settings: unknown): string | null {
   if (settings === undefined) return null;
   if (!Array.isArray(settings)) return "settings is a list of settings";
@@ -162,7 +120,6 @@ export function badSettings(settings: unknown): string | null {
     const refuse = (why: string) => `setting ${name} ${why}`;
     if (!isObject(setting)) return refuse("isn't an object");
 
-    // The key, its uniqueness and the title hold for every type.
     const key = setting.key;
     if (typeof key !== "string" || !KEY.test(key) || bytes(key) > KEY_MAX) {
       return refuse(
@@ -236,7 +193,6 @@ export function badSettings(settings: unknown): string | null {
   return null;
 }
 
-/** The keys whose values differ between two sets. */
 export function changedKeys(
   before: Readonly<Record<string, SettingValue>>,
   after: Readonly<Record<string, SettingValue>>,

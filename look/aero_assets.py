@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Draws every image the Aero workspace ships, from nothing but math.
-
-Standard library only: the PNGs are written with zlib and struct, and every
-soft edge is an analytic falloff, so nothing needs a blur pass. The output is
-deterministic, so a rerun reproduces the committed files byte for byte.
-
-    python3 look/aero_assets.py [out_dir]
-
-The default out_dir is look/assets. Run aero_workspace.py afterwards: it
-reads the sizes and hashes from the files.
-"""
 
 import math
 import os
@@ -25,7 +14,6 @@ DEFAULT_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 
 
 class Image:
-    """Premultiplied RGBA floats, 0 to 1, row-major."""
 
     def __init__(self, w, h):
         self.w = w
@@ -33,9 +21,7 @@ class Image:
         self.px = [0.0] * (w * h * 4)
 
     def paint(self, shader):
-        """Composites `shader(x, y)` over every pixel. `x` and `y` are
-        normalized to 0..1 across the image; the shader returns straight
-        (r, g, b, a) or None for nothing."""
+        """`x` and `y` run 0 to 1 across the image. The shader returns straight (r, g, b, a), or None."""
         w, h, px = self.w, self.h, self.px
         for j in range(h):
             v = (j + 0.5) / h
@@ -57,9 +43,6 @@ class Image:
                 px[k + 3] = a + px[k + 3] * keep
 
     def add(self, shader):
-        """Adds straight light `shader(x, y) -> (r, g, b, strength)` on top,
-        lifting alpha by the brightest channel so light reads on a clear
-        pixel too."""
         w, h, px = self.w, self.h, self.px
         for j in range(h):
             v = (j + 0.5) / h
@@ -78,7 +61,6 @@ class Image:
                 px[k + 3] += max(r, g, b) * s * (1.0 - px[k + 3])
 
     def upscaled(self, w, h):
-        """Bilinear resize, for layers drawn at a fraction of the size."""
         out = Image(w, h)
         src, sw, sh = self.px, self.w, self.h
         dst = out.px
@@ -104,7 +86,6 @@ class Image:
         return out
 
     def under(self, other):
-        """`self` composited over `other`, both the same size."""
         a, b = self.px, other.px
         for k in range(0, len(a), 4):
             keep = 1.0 - a[k + 3]
@@ -144,8 +125,6 @@ def _byte(v):
 
 
 def write_png(path, w, h, raw, channels):
-    """Adaptive filtering per row (the smallest absolute sum wins), which is
-    what keeps smooth gradients small."""
     stride = w * channels
     out = bytearray()
     prev = bytes(stride)
@@ -222,7 +201,6 @@ def hexc(s):
 
 
 def ramp(stops, t):
-    """Piecewise-linear colour across (position, colour) stops."""
     if t <= stops[0][0]:
         return stops[0][1]
     for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
@@ -261,7 +239,6 @@ def fbm(x, y, seed, octaves=5):
 
 
 def rounded_box(px, py, hw, hh, r):
-    """Signed distance to a rounded rectangle centred on the origin."""
     qx = abs(px) - hw + r
     qy = abs(py) - hh + r
     outside = math.hypot(max(qx, 0.0), max(qy, 0.0))
@@ -303,8 +280,7 @@ def sky(w, h, night):
 
     def base(x, y):
         c = ramp(stops, y)
-        # The horizon glow is a wide band; the sun's halo adds light, since a
-        # mix toward white at part strength reads grey against the blue.
+
         band = math.exp(-((y - 0.83) / 0.09) ** 2) * (0.55 if night else 0.75)
         c = mix(c, glow, band)
         dx, dy = (x - sun[0]) * (w / h), y - sun[1]
@@ -331,9 +307,6 @@ def sky(w, h, night):
                     for ch in range(3):
                         img.px[k + ch] = min(img.px[k + ch] + s, 1.0)
 
-    # Cumulus: each cloud a cluster of round puffs over a flat base, the edge
-    # roughened with noise. Drawn at half size and scaled up, since they're
-    # soft and the noise is the slow part.
     rng = random.Random(4)
     aspect = w / h
     puffs = []
@@ -371,7 +344,6 @@ def sky(w, h, night):
         density *= 1.0 - smooth(base_y - 0.004, base_y + 0.012, y)
         if density <= 0.003:
             return None
-        # Lit from above: where the field grows downward, the surface faces up.
         above, _ = field(xa, y - 0.035)
         light = smooth(-0.5, 0.45, f - above + (rough - 0.5) * 0.25)
         light *= 1.0 - 0.45 * smooth(base_y - 0.06, base_y, y)
@@ -388,8 +360,6 @@ def sky(w, h, night):
 
 
 def hills(w, h, front, night):
-    """A strip of rolling hills with a glossy rim along the crest. Each
-    crest is a sum of slow sines, so it tiles nowhere and stays smooth."""
     img = Image(w, h)
     if front:
         top, bot = (hexc("#7ee04a"), hexc("#1f9a3a")) if not night else (hexc("#1f6f5c"), hexc("#07263a"))
@@ -410,7 +380,7 @@ def hills(w, h, front, night):
         edge = smooth(c0 - 0.008, c0 + 0.008, y)
         depth = (y - c0) / max(1.0 - c0, 1e-3)
         c = mix(top, bot, smooth(0.0, 1.0, depth) ** 0.8)
-        # The gloss: a bright film just under the crest, then a softer sheen.
+
         rim = math.exp(-((y - c0 - 0.025) / 0.022) ** 2)
         sheen = math.exp(-((y - c0 - 0.11) / 0.07) ** 2) * 0.35
         lift = (rim * (0.55 if not night else 0.25) + sheen * (1.0 if not night else 0.4))
@@ -425,8 +395,6 @@ def hills(w, h, front, night):
 
 
 def aurora(w, h, seed, hues):
-    """A curtain: a ribbon that winds across the sprite with fine vertical
-    streaks, brightest along its lower edge, fading up into the air."""
     img = Image(w, h)
     rng = random.Random(seed)
     phases = [rng.random() * 6.28 for _ in range(3)]
@@ -473,8 +441,7 @@ def bubble(size):
         if r > 1.0:
             return None
         edge = 1.0 - smooth(0.965, 1.0, r)
-        # Thin film: a faint body, a rim that thickens toward the edge, and
-        # the colour bands a soap film throws, swirling with the angle.
+
         angle = math.atan2(dy, dx)
         film = hsv((hue0 + 0.5 * math.sin(angle * 1.5 + r * 5.0) + r * 0.6) % 1.0, 0.55, 1.0)
         rim = smooth(0.72, 0.985, r) ** 2
@@ -486,7 +453,7 @@ def bubble(size):
 
     def gleam(x, y):
         dx, dy = x * 2 - 1, y * 2 - 1
-        # The window reflection, upper left, and a small one lower right.
+
         hx, hy = (dx + 0.38) / 0.30, (dy + 0.42) / 0.18
         main = math.exp(-(hx * hx + hy * hy) * 1.6)
         bx, by = (dx - 0.45) / 0.12, (dy - 0.48) / 0.08
@@ -498,9 +465,7 @@ def bubble(size):
 
     img.add(gleam)
 
-    # The bubble's 0.95 is drawn in rather than set on the item: the fade
-    # that hides its wrap reads past full, and an item's opacity share stops
-    # only once the item itself is fully opaque.
+    # Drawn in, not set on the item: rox's item opacity share stops only once the item is fully opaque.
     img.px = [v * 0.95 for v in img.px]
     return img
 
@@ -521,12 +486,9 @@ def bokeh(size, tint):
 
 
 def droplet(w, h):
-    """A bead of water sitting on glass: a rounded drop, dark at its lower
-    rim where it bends the light, a bright caustic below, a glint above."""
     img = Image(w, h)
 
     def inside(x, y):
-        # A circle stretched into a teardrop toward the top.
         dx = (x - 0.5) * 2
         dy = (y - 0.62) / 0.38
         taper = 1.0 + max(0.0, -dy) * 0.55
@@ -588,7 +550,6 @@ def flare(size):
 
 
 def ghost(size, tint):
-    """A lens ghost: a faint ring-edged disc that rides the flare's line."""
     img = Image(size, size)
 
     def light(x, y):
@@ -607,9 +568,6 @@ def ghost(size, tint):
 
 
 def glass(w, h, radius, pad, night, well=False):
-    """A sheet of glass with its shadow. `pad` pixels of the sprite are the
-    shadow's margin, so an item sized to the sprite sits a pad wider than
-    the panel it backs. The gloss covers the top half under a soft curve."""
     img = Image(w, h)
     hw, hh = w / 2 - pad, h / 2 - pad
 
@@ -640,7 +598,7 @@ def glass(w, h, radius, pad, night, well=False):
         if d > 1.0:
             return None
         cover = 1.0 - smooth(-0.5, 1.0, d)
-        # A cool tint toward the bottom, the way thick glass looks.
+
         t = (py + hh) / (2 * hh)
         c = mix(body, hexc("#cfe9fb") if not night else hexc("#081a33"), t * 0.6)
         inner = math.exp(-((-d) / 22.0) ** 2) * (0.18 if not night else 0.22)
@@ -654,7 +612,6 @@ def glass(w, h, radius, pad, night, well=False):
         d = rounded_box(px, py, hw - 3, hh - 3, max(radius - 3, 1))
         if d > 0:
             return None
-        # The highlight's lower edge bows down toward the middle.
         u = px / hw
         line = -hh + 2 * hh * (0.40 + 0.06 * (1 - u * u)) if not well else -hh + 2 * hh * 0.30
         if py > line + 2:
@@ -683,42 +640,24 @@ def glass(w, h, radius, pad, night, well=False):
     return img
 
 
-# What a pane draws, back to front.
 WHOLE = ("shadow", "sheet", "shine", "rims")
 
-# Nine-sliced panes: radius, shadow pad, gloss band height, whether it's a
-# shadowless well, all in pixels, and the layers it draws. Each also ships a
-# `_night` copy.
 PANES = {
-    # The deck and the sheet run 510 to 1250 units tall, so a band this deep
-    # reads as gloss on the tall ones without filling the short ones.
     "glass_pane": (26, 24, 210, False, WHOLE),
     "glass_well": (18, 6, 64, True, WHOLE),
-    # The screen's sheet sits behind its render target and its shine and
-    # rims in front of it. Both are cut to the same insets and sized alike,
-    # so their outlines are one.
     "glass_screen": (18, 16, 80, False, ("shadow", "sheet")),
     "glass_screen_gloss": (18, 16, 80, False, ("shine", "rims")),
 }
 
-# The stretchable middle of a pane, both ways. Wide enough that the gloss's
-# bow and the tint's ramp resample smoothly when it spans a whole pane.
 PANE_MIDDLE = 32
 
 
 def pane_insets(radius, pad, gloss):
-    """Left, top, right, bottom, in pixels: the corners hold the rounding,
-    the shadow and the inner glow, the top inset the gloss band."""
     side = pad + radius + 14
     return [side, pad + gloss + 10, side, pad + radius + 18]
 
 
 def pane(radius, pad, gloss, night, well=False, layers=WHOLE):
-    """A sheet of glass cut for nine-slicing at `pane_insets`. The gloss is a
-    band of `gloss` pixels down from the top edge, so it keeps its height on
-    any pane. Its lower edge bows only across the middle columns, which the
-    cut stretches, so the bow spans whatever width the pane takes. Only the
-    layers named in `layers` are drawn."""
     side, top, _, bottom = pane_insets(radius, pad, gloss)
     mid = PANE_MIDDLE
     w, h = side * 2 + mid, top + mid + bottom
@@ -754,8 +693,7 @@ def pane(radius, pad, gloss, night, well=False, layers=WHOLE):
         if d > 1.0:
             return None
         cover = 1.0 - smooth(-0.5, 1.0, d)
-        # The cool tint deepens toward the bottom across the whole source, so
-        # the stretched middle carries it as one even ramp.
+
         t = (py + hh) / (2 * hh)
         c = mix(body, hexc("#cfe9fb") if not night else hexc("#081a33"), t * 0.6)
         inner = math.exp(-((-d) / 22.0) ** 2) * (0.18 if not night else 0.22)
@@ -770,7 +708,6 @@ def pane(radius, pad, gloss, night, well=False, layers=WHOLE):
         d = rounded_box(px, py, hw - 3, hh - 3, max(radius - 3, 1))
         if d > 0:
             return None
-        # Flat through the corners, bowed across the stretched middle.
         u = min(max((x * w - cx) / (mid / 2), -1.0), 1.0)
         line = pad + gloss * (0.86 + 0.14 * (1 - u * u)) if not well else pad + gloss
         y_px = y * h
@@ -789,7 +726,7 @@ def pane(radius, pad, gloss, night, well=False, layers=WHOLE):
         px, py = x * w - w / 2, y * h - h / 2
         d = rounded_box(px, py, hw, hh, radius)
         hair = math.exp(-((d - 0.2) / 0.8) ** 2) * (0.30 if not night else 0.7)
-        # Brightest along the top, fading over the top inset and the middle.
+
         fade = 1.0 - smooth(pad, top + mid, y * h) * 0.7
         rim = math.exp(-((d + 1.6) / 0.9) ** 2) * rim_a * fade
         if hair + rim < 0.004:
@@ -804,8 +741,6 @@ def pane(radius, pad, gloss, night, well=False, layers=WHOLE):
 
 
 def cover_gloss(size, radius):
-    """Laid over the cover art: the gel's top-half shine and a bright rim,
-    clear everywhere else so the art reads through untouched."""
     img = Image(size, size)
     half = size / 2
 
@@ -855,10 +790,6 @@ GELS = {
 
 
 def gel(w, h, hue, pill, look=None):
-    """A gel button: a saturated body lit from below, a top-half gloss
-    under a curve, a dark hairline and a soft glow beneath. `look` draws
-    the copy a button swaps in under the pointer ("lit") or while pressed
-    ("down")."""
     light, mid, deep = (hexc(c) for c in GELS[hue])
     img = Image(w, h)
     pad = h * 0.12
@@ -873,15 +804,13 @@ def gel(w, h, hue, pill, look=None):
         else:
             d = math.hypot(px, py) - r
         if d > 1.0:
-            # Lighter above than below, blended so the halves don't meet in a
-            # hard line across the sprite.
             sh = math.exp(-((d / (pad * 0.55)) ** 2)) * 0.35
             sh *= 0.5 + 0.5 * smooth(-hh * 0.5, hh * 0.5, py)
             return (0.0, 0.12, 0.25, sh) if sh > 0.003 else None
         cover = 1.0 - smooth(-0.6, 0.8, d)
         t = (py + hh) / (2 * hh)
         c = ramp([(0.0, deep), (0.55, mid), (1.0, light)], t)
-        # The inner glow pooling at the bottom, as light passes through gel.
+
         glow = math.exp(-(((py - hh * 0.75) / (hh * 0.45)) ** 2) - (px / (hw * 0.8)) ** 2)
         c = mix(c, light, glow * 0.6)
         a = 0.55 if clear else 1.0
@@ -914,18 +843,11 @@ def gel(w, h, hue, pill, look=None):
 
 
 def gel_look(img, lit, clear):
-    """Paints a round gel's hover or pressed look into its own copy: lit
-    adds a brighter gloss, a bloom at the bottom and a glow ringing the
-    outline; pressed shades the body, sinks a shadow under the top rim and
-    lights the lower one. Both keep the gel's outline, so the button's
-    picture hit test and the swap leave nothing moving."""
     w, h = img.w, img.h
     pad = h * 0.12
     r = min(w / 2 - pad, h / 2 - pad)
 
     if lit and clear:
-        # The clear gel is half see-through, and the white light below reads
-        # as milk on it, so its lit copy takes an aqua wash first.
         def wash(x, y):
             px, py = x * w - w / 2, y * h - h / 2
             d = math.hypot(px, py) - r
@@ -942,8 +864,6 @@ def gel_look(img, lit, clear):
         d = math.hypot(px, py) - r
         if lit:
             if d > 0.0:
-                # Cyan rather than white, so the glow still shows on the pale
-                # glass of the light theme.
                 glow = math.exp(-((d / (pad * 0.5)) ** 2)) * 0.75
                 return (0.30, 0.82, 1.0, glow) if glow > 0.003 else None
             cover = 1.0 - smooth(-1.2, 0.0, d)
@@ -954,14 +874,14 @@ def gel_look(img, lit, clear):
                 gloss = (0.18 - 0.12 * t) * smooth(0.0, 4.0, -d - 2.0)
             bloom = math.exp(-(((py - r * 0.62) / (r * 0.42)) ** 2) - (px / (r * 0.7)) ** 2) * 0.5
             s = min(ring + gloss + bloom, 1.0)
-            # Tinted toward the bloom's cyan so lit reads as more light, not milk.
+
             c = mix((1.0, 1.0, 1.0), (0.72, 0.98, 1.0), bloom / max(s, 1e-6))
             return (c[0], c[1], c[2], s * cover)
 
         if d > 0.6:
             return None
         cover = 1.0 - smooth(-0.6, 0.6, d)
-        # An inset: dark pooling under the top rim, the whole body dimmed.
+
         depth = (py + r) / (2 * r)
         sink = math.exp(-((-d) / (r * 0.22)) ** 2) * (1.0 - smooth(0.0, 0.7, depth)) * 0.5
         s = 0.22 + sink
@@ -982,12 +902,10 @@ def gel_look(img, lit, clear):
 
 
 def glyph(size, kind):
-    """White glyphs with a soft dark halo, so they read on any gel."""
     img = Image(size, size)
     s = size
 
     def tri(px, py, ax, ay, bx, by, cx, cy):
-        # Either winding: the sign of the area turns the edges outward.
         turn = -1.0 if (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0 else 1.0
 
         def edge(x0, y0, x1, y1):
@@ -1001,8 +919,6 @@ def glyph(size, kind):
         return rounded_box(px - (x0 + x1) / 2, py - (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, r)
 
     def loop_arrow(px, py, one):
-        # A rounded loop with a break at the top right, an arrowhead closing
-        # it, and a small 1 inside for repeat-one.
         d = abs(rounded_box(px, py, 0.25, 0.15, 0.12)) - 0.04
         if px > 0.0 and py < 0.0 and px < 0.17:
             d = max(d, 0.04 - min(abs(py + 0.15), 1.0) + 0.5)
@@ -1088,18 +1004,14 @@ def main():
     save("flare.png", flare(512))
     save("ghost.png", ghost(96, hexc("#bff7ff")))
 
-    # The panes are nine-sliced, so each is drawn once at its corner size and
-    # serves every frame and window size.
     for name, (radius, pad, gloss, well, layers) in PANES.items():
         save(f"{name}.png", pane(radius, pad, gloss, False, well, layers))
         save(f"{name}_night.png", pane(radius, pad, gloss, True, well, layers))
 
-    # The shard only ever shows tilted at one size, so it stays a picture.
     save("glass_shard.png", glass(520, 380, 30, 20, False, well=True))
     save("cover_gloss.png", cover_gloss(512, 14))
     save("shadow.png", shadow(160, 160, 40, 28))
 
-    # Each gel with the whole copies its hover and pressed looks swap in.
     for hue in ("aqua", "green", "clear"):
         save(f"gel_round_{hue}.png", gel(208, 208, hue, False))
         save(f"gel_round_{hue}_lit.png", gel(208, 208, hue, False, "lit"))
@@ -1107,8 +1019,7 @@ def main():
     for kind in ("play", "pause", "next", "prev", "shuffle", "repeat", "repeat1"):
         save(f"glyph_{kind}.png", glyph(128, kind))
 
-    # The workspace script lists every file in the folder, so a picture this
-    # run no longer draws has to go.
+    # The workspace script lists every file in the folder, so a picture this run no longer draws has to go.
     for name in sorted(os.listdir(out)):
         if name.endswith(".png") and name not in written:
             os.remove(os.path.join(out, name))

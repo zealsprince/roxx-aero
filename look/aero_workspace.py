@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Writes the Aero workspace from the compact description below, laid out for
-packing as a .roxw: workspace.json, its images under assets/ and its
-screenshots under previews/.
-
-    python3 look/aero_workspace.py <out_dir>
-
-It reads every file in look/assets for the asset table's sizes and hashes, so
-run aero_assets.py first whenever an image changes. The whole look is one
-canvas filling the window, laid out at 1920x1080 with anchors, fractions,
-size limits and a stack so it reflows, and it imports aero_assets.py for the
-panes' nine-slice insets and shadow margins. `deno task build` runs it and
-packs the folder.
-"""
 
 import hashlib
 import json
@@ -25,18 +12,14 @@ LOOK = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(LOOK, "assets")
 PREVIEWS_DIR = os.path.join(LOOK, "previews")
 
-# The look's own version, shown on its card and in the Catalog. Bump it, and
-# UPDATED with it, for each release.
+# Bump it, and UPDATED with it, for each release.
 VERSION = "1.0.0"
 CREATED = "2026-11-26"
 UPDATED = "2026-11-28"
 LICENSE = "MIT OR Apache-2.0"
 
-# The renderer the glass screen draws with, by its package id.
 RENDERER = "roxr-aero"
 
-# Screenshots of the look with its renderer running, each under previews/ in
-# the archive: file, theme, caption.
 PREVIEWS = [
     ("day.png", "light", "A sunny morning over the hills, with the renderer in the glass screen"),
     ("night.png", "dark", "At night the sky turns to stars and the aurora comes up"),
@@ -44,16 +27,10 @@ PREVIEWS = [
     ("night-tall.png", "dark", "The tall arrangement by night"),
 ]
 
-# Pool signal ids.
 LOW, MID, HIGH, LEVEL, BEAT = range(1, 6)
 
-# How long a theme switch fades the whole window, in ms: the panels, the text,
-# the glass and the scenery together. Every item following the theme leaves
-# its own ease out and takes this one.
 THEME_EASE = 600
 
-# The play and pause glyphs cut, since two white glyphs crossfading read as
-# both at once.
 GLYPH_EASE = 0
 
 
@@ -69,7 +46,6 @@ def U(n):
 
 
 def M(f, n):
-    """A fraction of the parent plus units that don't stretch with it."""
     return {"stage": f, "units": n}
 
 
@@ -153,9 +129,7 @@ def case(when, visible=True, opacity=1.0, asset="", color="", hover=None, presse
 
 
 def moved(anchor=None, pos=None, size=None, min_size=None, max_size=None, aspect=None):
-    """A case's own place: each field given stands in for the item's, and
-    the rest stay the item's. A stack's grow and margins can't be set here,
-    so they're the item's in every case."""
+    """A stack's grow and margins can't be set in a case, so they're the item's in every case."""
     out = {}
     if anchor:
         out["anchor"] = anchor
@@ -173,9 +147,6 @@ def moved(anchor=None, pos=None, size=None, min_size=None, max_size=None, aspect
 
 
 def tall(place=None, stack=None):
-    """Follows the canvas's own shape: the item as it is while wide, and
-    `place` and `stack` while tall. A shape case cuts, so nothing trails a
-    window being dragged."""
     return dict(state="canvas.shape", cases=[case("tall", place=place, stack=stack)])
 
 
@@ -184,21 +155,15 @@ def image(asset, fit="stretch"):
 
 
 def sliced(asset):
-    """A pane cut nine ways, so its corners and its gloss keep their size
-    whatever box it fills. The night copy is drawn to the same insets."""
     return {"kind": "image", "asset": asset, "fit": "stretch", "slice": pane_insets(*PANES[asset][:3])}
 
 
 def glass(id, asset, **args):
-    """A pane's picture behind its parent, whose box is the glass. The picture
-    reaches past it by its shadow's margin on every side, so the glass lands
-    on the box at any size, and so do the gloss and the rims cut to it."""
     margin = 2 * PANES[asset][1]
     return item(id, sliced(asset), size=(M(1, margin), M(1, margin)), **args)
 
 
 def column(gap=0, align="center", justify="center", padding=None):
-    """A stack running down the group."""
     out = {"axis": "y", "gap": gap, "align": align, "justify": justify}
     if padding:
         out["padding"] = [float(v) for v in padding]
@@ -206,7 +171,6 @@ def column(gap=0, align="center", justify="center", padding=None):
 
 
 def row(gap=0, align="center", justify="center", padding=None):
-    """A stack running across the group."""
     return dict(column(gap, align, justify, padding), axis="x")
 
 
@@ -219,8 +183,6 @@ def group(items):
 
 
 def themed(night):
-    """Follows the theme: the night picture in dark mode, over the look's
-    theme ease."""
     return dict(state="app.theme", cases=[case("dark", asset=night)])
 
 
@@ -233,7 +195,6 @@ def panel(name, config):
 
 
 def grid(*panels):
-    """A grid holding one tab group. A group of one panel draws no tabs."""
     return {
         "kind": "grid",
         "dock": {
@@ -267,10 +228,7 @@ def route(target, signal, lo, hi):
 
 
 def drift(target, period, shape="sine", phase=0.0, lo=0.0, hi=1.0, curve=None):
-    """A route on the canvas's own clock. It reads no signal, so it moves at
-    rest too, and while one is on the canvas draws every frame it shows.
-    Every route on one field counts, so a drift and a music route on the
-    same item add, and a span from -1 to 1 swings the sway round home."""
+    """Every route on one field adds, so a drift and a music route on the same item sum."""
     out = {"enabled": True, "signal": 0, "target": target, "from": lo, "to": hi,
            "time": {"period": float(period), "shape": shape, "phase": float(phase)}}
     if curve:
@@ -281,10 +239,8 @@ def drift(target, period, shape="sine", phase=0.0, lo=0.0, hi=1.0, curve=None):
 # ── Scenery ──
 
 
-# The sky picture's width over height, which a tall sky keeps.
 SKY_ASPECT = 16 / 9
 
-# Each range's shape at 1920x1080, where they were drawn to sit.
 HILLS_ASPECT = (1.34 * 1920 / (0.40 * 1080), 1.24 * 1920 / (0.30 * 1080))
 
 
@@ -295,35 +251,24 @@ def scenery():
             item("sky", image("sky_day", "cover"), size=(S(1), S(1)), **themed("sky_night")),
             item("rays", shader("Aero Rays", [slot(MID, 0), slot(LEVEL, 1)]), size=(S(1), S(1)),
                  pos=(0, 0, 1)),
-            # The sun sits at (0.33, 0.03) of the sky picture, which from the
-            # middle is 0.17 of the width left and 0.47 of the height up.
             item("flare", image("flare", "contain"), pos=(S(-0.17), S(-0.47), 2), size=(U(820), U(820)),
                  opacity=0.6, sway={"rotation": (0, 0, 360)}, state="app.theme",
                  cases=[case("dark", opacity=0.3)]),
         ]),
         name="Sky",
-        # A group paints at its own depth, so the depth sits here and not on
-        # the sky inside it.
+        # A group paints at its own depth, so the depth sits here and not on the sky inside it.
         pos=(0, -40, -420),
-        # Wide enough to cover the window at 420 units deep however short it
-        # is, with room left for the pan and the music's sway.
         size=(S(1.5), S(1.5)),
         sway={"position": (60, 6, 0)},
-        # A tall box would crop the picture's sides and leave the rays and
-        # the flare, placed as shares of the box, off the sun drawn in it. So
-        # a tall sky is the picture's own shape, as high as it has to be to
-        # cover the window, and pushed right so the sun stays in the corner.
         **tall(moved(pos=(S(0.22), -40, -420), size=(S(9), S(1.35)), aspect=SKY_ASPECT)),
     )
-    # Two minutes there and back across 60 units: felt more than seen. The
-    # music's nudge of 18 units rides the same sway.
+
     drift("sky-box.x", 130, "sine", 0.25, -0.5, 0.5)
     route("sky-box.x", MID, 0.0, 0.3)
     route("sky-box.y", LOW, 0.0, 1.0)
     route("flare.opacity", BEAT, 1.0, 1.65)
     route("flare.scale", BEAT, 1.0, 1.18)
-    # The rays turn once in four minutes. A saw on a whole turn wraps where
-    # the picture is the same, so it never jumps.
+
     drift("flare.rz", 240, "saw")
 
     aurora = item(
@@ -335,10 +280,6 @@ def scenery():
                  opacity=0.5, sway={"position": (-50, 0, 0)}),
         ]),
         name="Aurora",
-        # The ribbons keep their drawn shape at any window shape: the box is
-        # the stage's width and a 16:9 share of it, hung from the top, so a
-        # tall window shows them over its upper half rather than stretched
-        # down the whole height.
         anchor="top",
         pos=(0, S(-0.1), -340),
         size=(S(1.2), S(9)),
@@ -351,13 +292,9 @@ def scenery():
         route(f"{ribbon}.opacity", MID, 1.0, 1.9)
         route(f"{ribbon}.scale", MID, 1.0, 1.07)
         route(f"{ribbon}.x", MID, 0.0, 1.0)
-    # The ribbons share one slow sway, so it stays on the group around them.
     drift("aurora.x", 70, "sine", 0.6, -1.0, 1.0)
     drift("aurora.opacity", 26, "sine", 0.1, 0.7, 1.0)
 
-    # Each range keeps its shape and takes its height from the window's
-    # width, so a tall window doesn't stretch it up the glass. They follow
-    # the theme, so a shape case can't move them, and they don't need one.
     hills = [
         item("hills-back", image("hills_back"), anchor="bottom", pos=(0, 110, -230),
              size=(S(1.34), S(9)), aspect=HILLS_ASPECT[0], name="Far hills", **themed("hills_back_night")),
@@ -365,13 +302,8 @@ def scenery():
              size=(S(1.24), S(9)), aspect=HILLS_ASPECT[1], name="Near hills", **themed("hills_front_night")),
     ]
 
-    # A group paints at its own depth, so this one sits behind the far hills
-    # and each spot's depth is relative to it. At depth 0 every spot would
-    # paint over the hills and the shard.
     air_z = -250
     bokeh = []
-    # (id, picture, anchor, home as stage fractions and depth, size, opacity,
-    #  wander in units, periods in seconds)
     spots = [
         ("bokeh-1", "bokeh", "top_left", (0.16, 0.19, -260), 120, 0.35, (40, 26), (47, 61)),
         ("bokeh-2", "bokeh_aqua", "top", (0.02, 0.11, -240), 70, 0.45, (30, 20), (39, 53)),
@@ -382,19 +314,14 @@ def scenery():
         ("ghost-2", "ghost", "center", (0.04, 0.13, -160), 46, 0.5, (20, 16), (36, 63)),
     ]
     for n, (id, asset, anchor, (fx, fy, z), size, opacity, (wx, wy), (px, py)) in enumerate(spots):
-        # The sway is half the wander, swung both ways round home.
         bokeh.append(item(id, image(asset, "contain"), anchor=anchor, pos=(S(fx), S(fy), z - air_z),
                           size=(U(size), U(size)), opacity=opacity, sway={"position": (wx / 2, wy / 2, 0)}))
         route(f"{id}.opacity", BEAT if id.startswith("ghost") else HIGH, 1.0, 1.8)
-        # Two unrelated periods per spot trace a slow loop that never repeats
-        # in step with its neighbours.
+
         drift(f"{id}.x", px, "sine", round(n * 0.37 % 1.0, 3), -1.0, 1.0)
         drift(f"{id}.y", py, "sine", round((n * 0.61 + 0.2) % 1.0, 3), -1.0, 1.0)
 
     bubbles = []
-    # (id, picture, x as a stage fraction from the middle, depth, size, rise
-    #  in units, seconds to rise, phase, wobble in units, music drift in
-    #  units, its sign the way it leans)
     floats = [
         ("bubble-1", "bubble_l", -0.44, -60, 150, 1250, 64, 0.05, 34, 36),
         ("bubble-2", "bubble_s", -0.30, -140, 56, 1150, 47, 0.62, 18, -24),
@@ -407,23 +334,15 @@ def scenery():
         ("bubble-9", "bubble_s", -0.05, -40, 34, 1050, 38, 0.27, 10, 16),
     ]
     for id, asset, fx, z, size, rise, period, phase, wobble, lean in floats:
-        # One sway serves the drift and the music on each axis: x reaches as
-        # far as the music leans, and y the whole rise.
         reach = abs(lean)
         bubbles.append(item(id, image(asset, "contain"), anchor="bottom", pos=(S(fx), round(size * 0.6), z),
                             size=(U(size), U(size)), sway={"position": (reach, -rise, 0)}))
 
-        # The rise is a saw: up the window, then back to the bottom on the
-        # wrap. The fade shares its period and phase, a triangle read four
-        # times over so the bubble is solid for the middle three quarters and
-        # clear at both ends, which hides the wrap.
         drift(f"{id}.y", period, "saw", phase)
         drift(f"{id}.opacity", period, "triangle", phase, 0.0, 4.0)
         drift(f"{id}.x", round(period / 6.3, 1), "sine", round(phase * 3.1 % 1.0, 3),
               round(-wobble / 2 / reach, 4), round(wobble / 2 / reach, 4))
 
-        # The music lifts each bubble 40 units on the bass and leans it on
-        # the mids.
         route(f"{id}.y", LOW, 0.0, round(40 / rise, 5))
         route(f"{id}.x", MID, 0.0, 1.0 if lean > 0 else -1.0)
         route(f"{id}.scale", LOW, 1.0, 1.16)
@@ -441,22 +360,12 @@ def scenery():
 
 
 def gel(hue, **case_args):
-    """A gel's picture with the copies its hover and pressed looks swap in,
-    as a case or as the item's own."""
     return dict(asset=f"gel_round_{hue}", hover={"asset": f"gel_round_{hue}_lit"},
                 pressed={"asset": f"gel_round_{hue}_down"}, **case_args)
 
 
 def gel_button(id, action, width, side, pos, glyph, *, anchor="center", hue="aqua", state="", lit_in=(),
                glyph_state=None, name=""):
-    """One group: it takes the click, and hovering it lights the gel inside.
-    The gel takes the pointer only where it's drawn, and the glyph lets it
-    through, so the box's corners stay dead. In each case of `state` named
-    in `lit_in` the gel turns green, with green looks.
-
-    The box's width is a share of the row, held to `side`, and its height is
-    `side`: a narrow deck shrinks the buttons rather than overlapping them,
-    and every picture fits the box's shorter side."""
     own = gel(hue)
     body = item(f"{id}-body", image(own["asset"], "contain"), size=(S(1), S(1)), hover=own["hover"],
                 pressed=own["pressed"], hit="picture", state=state,
@@ -467,40 +376,21 @@ def gel_button(id, action, width, side, pos, glyph, *, anchor="center", hue="aqu
                 max_size=(side, None), action=action, name=name)
 
 
-# The card is the cover and a column of everything else: the lines, the seek
-# bar, the buttons and the volume. On a wide window the two stack down the
-# deck's glass, and on a tall one they sit side by side across it. The cover
-# grows square into whatever room the column leaves, held to its maximum, and
-# margins carry the air between the rows.
-#
-# A group can't take its height from what it holds, so the column keeps the
-# lines' room while they're hidden. On a wide card it runs from the top, so
-# with nothing loaded the seek bar closes up under the cover and the room
-# left over sits below the volume.
+# A group can't take its height from what it holds, so the column keeps the lines' room while they're hidden.
 TITLE_H, ARTIST_H, ALBUM_H = 36, 28, 24
 SEEK_H, BUTTONS_H, VOLUME_H = 30, 84, 28
 SEEK_MARGIN, BUTTONS_MARGIN, VOLUME_MARGIN = (14, 4), (4, 4), (4, 0)
 CONTROLS_H = (TITLE_H + 2 + ARTIST_H + 2 + ALBUM_H + SEEK_H + sum(SEEK_MARGIN) + BUTTONS_H
               + sum(BUTTONS_MARGIN) + VOLUME_H + sum(VOLUME_MARGIN))
 
-# A tall deck runs across the top of the window, this share of its height
-# held between the two limits: the lower one keeps the column whole, the
-# upper one keeps the library the larger pane.
 TALL_DECK = (0.30, 340, 460)
 
 
 def deck():
-    # Each line gives its room up when its field is empty, so a track with
-    # no album closes the gap, and with nothing loaded every field is empty
-    # and the seek bar comes up under the cover. The title and the artist
-    # are never empty while something plays: rox names the file and an
-    # unknown artist where the tags say nothing.
     def line(id, field, size, color, height, after):
         return item(id, text(f"%{field}%", size, color), size=(S(1), U(height)), margin=(0, after),
                     state=f"track.{field}", cases=[case("empty", visible=False)])
 
-    # The year alone says little without the album it dates, so the line
-    # follows the album and closes with it.
     lines = [
         line("title", "title", 26, "text_bright", TITLE_H, 2),
         line("artist", "artist", 19, "text", ARTIST_H, 2),
@@ -511,19 +401,14 @@ def deck():
     cover = item(
         "cover-box",
         group([
-            # Only a cover casts the shadow: the art panel's frosted surface
-            # under a track with none reads as a dark blot with one under it.
             item("cover-shadow", image("shadow"), size=(S(1.12), S(1.12)), pos=(0, 10, -2), state="player.art",
                  cases=[case("none", visible=False)], ease=250),
-            # A track with no art shows the panel's own surface, frosted.
             item("cover", grid(panel("cover art", {
                 "theme": {"rounding": 14.0, "surface_opacity": 0.7},
                 "source": "playing", "align": "center", "stretch": False,
             })), size=(S(1), S(1))),
             item("cover-gloss", image("cover_gloss"), size=(S(1), S(1)), pos=(0, 0, 2)),
         ]),
-        # Its own length along the card's axis is nothing: it's all growth,
-        # as large a square as the room left and the side across allow.
         size=(M(0.8, 40), U(0)),
         max_size=(540, 540),
         aspect=1.0,
@@ -533,8 +418,6 @@ def deck():
         **tall(moved(size=(U(0), S(1)))),
     )
 
-    # The transport reaches a little past the column on both sides, since
-    # its buttons shrink with the row.
     seek = item("seek", grid(panel("seek", {
         "theme": {"surface_opacity": 0.0},
         "show_total": False, "thickness": 6.0, "rounding": 6.0, "playhead_max": 16.0,
@@ -572,12 +455,8 @@ def deck():
     controls = item(
         "controls", group([*lines, seek, buttons, volume]),
         size=(S(1), U(CONTROLS_H)),
-        # It takes its height from the lines and controls it holds, so with
-        # nothing loaded the block stays centred in the card.
         stack=dict(column(justify="start"), hug="along"),
         name="Controls",
-        # Beside the cover it's the card's height and centres what it holds,
-        # and its width is a share of the card's, so the cover keeps the rest.
         **tall(moved(size=(S(0.55), S(1)), min_size=(280, None), max_size=(500, None)), column()),
     )
 
@@ -590,8 +469,6 @@ def deck():
 
     frame = glass("deck-frame", "glass_pane", pos=(0, 0, -4), **themed("glass_pane_night"))
 
-    # The box is the glass: a share of the panes' row less the pane's 24-unit
-    # shadow on every side. Tall, it spans the window under the controls.
     share, low, high = TALL_DECK
     return item("deck", group([frame, card, droplet]), pos=(0, 8, 0), size=(M(0.33, -48), M(0.90, -48)),
                 min_size=(242, 512), name="Deck",
@@ -601,10 +478,6 @@ def deck():
 # ── Sheet: library, queue and playlists, the spectrum and the screen ──
 
 
-# The sheet's contents sit this far in from its glass, and the library this
-# far above the lower row. The screen takes what the well leaves less a
-# fixed 16-unit gap and its 24-unit offset, so its tilted near edge clears
-# the well at the narrowest sheet.
 SHEET_INSET = 24
 LOWER_SHARE = 0.31
 WELL_SHARE = 0.62
@@ -615,7 +488,6 @@ def sheet():
     shimmer = item("shimmer", shader("Aero Shimmer", [slot(HIGH, 0), slot(LOW, 1)]), size=(S(1), S(1)),
                    pos=(0, 0, -3))
 
-    # Down to the lower row with a gap as wide as the inset.
     library = item("browser", grid(
         panel("library", {
             "theme": {"surface_opacity": 0.0},
@@ -641,12 +513,8 @@ def sheet():
         })), size=(M(1, -20), M(1, -40))),
     ]), anchor="left", size=(S(WELL_SHARE), S(1)), name="Spectrum")
 
-    # The sheet and the gloss are one pane cut in two: the render target sits
-    # between them, so a renderer draws under the gloss.
     screen = item("screen", group([
         glass("screen-frame", "glass_screen", opacity=0.8, **themed("glass_screen_night")),
-        # It follows the pane, whose shape changes with the window. It doesn't rest with the
-        # music: a renderer says so itself if it wants to.
         item("renderer", {"kind": "target", "owner": f"plugin:{RENDERER}", "width": 560, "height": 400, "rests": False,
                           "sizing": "follow", "fit": "cover", "config": None}, size=(S(0.93), S(0.88)), pos=(0, 0, 1), name="Render target"),
         glass("screen-gloss", "glass_screen_gloss", pos=(0, 0, 2), opacity=0.8, hit=False,
@@ -654,38 +522,26 @@ def sheet():
     ]), anchor="right", pos=(-24, 0, 24), size=(M(1 - WELL_SHARE, -40), S(0.96)), rot=(0, -12, 0),
         sway={"rotation": (1.5, 4, 0)}, name="Screen")
     route("screen.ry", MID, 0.0, 1.0)
-    # A slow nod, as if the pane hung in moving air.
+
     drift("screen.rx", 41, "sine", 0.4, -1.0, 1.0, curve="ease_in_out")
 
     lower = item("lower", group([well, screen]), anchor="bottom", pos=(0, -SHEET_INSET, 0),
                  size=(M(1, -2 * SHEET_INSET), S(LOWER_SHARE)), min_size=(None, 180), name="Lower")
 
-    # Like the deck, the box is the glass. It takes whatever the deck leaves
-    # in the panes' stack, beside it or under it.
     return item("sheet", group([frame, shimmer, library, lower]), pos=(0, 8, 0), size=(U(0), M(0.90, -48)),
                 min_size=(492, 512), grow=1, name="Sheet",
                 **tall(moved(pos=(0, 0, 0), size=(S(1), U(0)), min_size=(None, 420))))
 
 
 def panes():
-    """The deck and the sheet in one stack: side by side on a wide window,
-    the deck across the top of a tall one. The sheet grows into what the
-    deck leaves, so the two never overlap however the deck's limits hold."""
     return item("panes", group([deck(), sheet()]), size=(S(1), S(1)), stack=row(gap=72, padding=(56, 0, 56, 0)),
                 name="Panes", **tall(stack=column(gap=48, padding=(40, 64, 40, 40))))
 
 
 def shard():
-    """A loose pane of glass leaning out from behind the sheet's top-left
-    corner. It sits on the stage behind both panes, so a narrow window that
-    brings the sheet up against the deck tucks it away instead of laying it
-    over the cover."""
     out = item("shard", image("glass_shard"), anchor="top_left", pos=(S(0.30), S(0.005), -40),
                size=(S(0.216), S(0.306)), rot=(10, -24, -7), opacity=0.75, sway={"rotation": (0, 5, 2)},
                name="Glass shard",
-               # Tall, the deck covers the top, so it leans in from past the
-               # window's right edge across the gap between the panes, where
-               # the glass on both sides is clear, sized by the width alone.
                **tall(moved(anchor="top_right", pos=(S(0.07), S(0.27), -40), size=(S(0.26), S(9)),
                             aspect=1.26)))
     route("shard.ry", MID, 0.0, 1.0)
@@ -893,7 +749,6 @@ def main():
         sys.exit("usage: python3 look/aero_workspace.py <out_dir>")
     out = sys.argv[1]
 
-    # A fresh folder each run, so nothing a past run wrote is packed.
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.join(out, "assets"))
 

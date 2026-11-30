@@ -1,16 +1,3 @@
-// Pointer gestures for the headless preview and the shoot tool, written on
-// the command line and turned into the pointer lines rox would send, each at
-// its time in seconds:
-//
-//   hover@S=X,Y                      a move there
-//   click@S=X,Y[,BUTTON]             a press and, 80 ms later, its release
-//   drag@S=X,Y,X2,Y2,SECONDS[,BUTTON] held from one point to the other
-//   scroll@S=X,Y,LINES               lines of wheel there, above 0 turned up
-//   leave@S                          off the picture
-//   X,Y@S and X,Y@S!                 a move and a left click, as before
-//
-// X and Y run from 0 to 1 from the picture's top left, as rox sends them.
-
 export interface Gesture {
   at: number;
   kind: "move" | "down" | "up" | "scroll" | "leave";
@@ -22,9 +9,7 @@ export interface Gesture {
 }
 
 const BUTTONS = ["left", "middle", "right", "back", "forward"];
-/** A press held this long before its release, as a quick click is. */
 const CLICK_HOLD = 0.08;
-/** Moves along a drag, a second: rox sends them at most every 8 ms, and the preview draws 60 frames a second. */
 const DRAG_RATE = 60;
 
 const event = (
@@ -36,7 +21,6 @@ const event = (
   dy = 0,
 ): Gesture => ({ at, kind, x, y, button, dx: 0, dy });
 
-/** Every line `text` names, sorted by time, or the reason it can't be read. */
 export function gestures(text: string): Gesture[] | string {
   const out: Gesture[] = [];
 
@@ -49,7 +33,6 @@ export function gestures(text: string): Gesture[] | string {
 }
 
 function one(part: string): Gesture[] | string {
-  // The first forms: X,Y@S moves, X,Y@S! clicks with the left, X,Y@S!BUTTON with another.
   const old = part.match(/^([\d.]+),([\d.]+)@([\d.]+)(!(\w+)?)?$/);
   if (old !== null) {
     const [, x, y, s, click, named] = old;
@@ -93,7 +76,6 @@ function one(part: string): Gesture[] | string {
       const button = fields[5] ?? "left";
       if (!BUTTONS.includes(button)) return `no button called ${button}`;
 
-      // Eased at both ends, as a hand moves.
       const steps = Math.max(Math.round(seconds * DRAG_RATE), 1);
       const out = [event(at, "move", x, y), event(at, "down", x, y, button)];
       for (let i = 1; i <= steps; i++) {

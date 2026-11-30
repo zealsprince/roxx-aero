@@ -1,50 +1,24 @@
-// Packs a folder as one of rox's package files, a .roxr, a .roxp or a .roxw,
-// with the archive rules rox's own packer keeps (`rox_package::pack` and
-// `rox_plugins::package::pack` in rox): every file under the folder but the
-// three the OS writes, the names rox would refuse refused here first with
-// rox's reason, entries sorted by the bytes of their names, each deflated,
-// stamped 1980-01-01 00:00 and carrying its Unix permission bits, and no
-// directory entries. The same folder packs to the same bytes on every run
-// with the same Deno.
-//
-//   deno run --allow-read --allow-write tools/pack.ts <folder> <out file>
-//
-// A .roxr has to hold a renderer.json declaring a renderer and a .roxp a
-// plugin.json declaring none, as rox requires, so a package under the wrong
-// names is refused with the line rox would give. The manifest's own rules are
-// rox's to check: `rox --check <file>` reads the result as installing it does.
-//
-// The bytes aren't roxctl's: rox deflates through miniz_oxide and this
-// through Deno's zlib, so the compressed streams differ. What rox reads out
-// of the archive is the same, entry for entry, and so is the folder hash a
-// package is approved under.
+// rox's archive rules (`rox_package::pack`). Deflate differs from roxctl's (miniz_oxide, zlib); entries and folder hash match.
 
 import { deflateRawSync } from "node:zlib";
 
 /** Written by the OS, never part of a package: rox skips them when it hashes and packs one. */
 export const SKIPPED = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
-/** The kinds that carry a program, by extension, as `rox_package::kind::Kind` names them. */
 const KINDS: Record<string, { noun: string; manifest: string }> = {
   roxp: { noun: "plugin", manifest: "plugin.json" },
   roxr: { noun: "renderer", manifest: "renderer.json" },
 };
 
 export interface Entry {
-  /** Forward slashes, relative to the folder. */
   name: string;
   path: string;
-  /** The Unix permission bits, 0o644 where the platform has none. */
   mode: number;
 }
 
-/**
- * A control, a bidi mark, a line or paragraph separator, or a zero-width
- * character, the set rox's `text::misleads` refuses in a name.
- */
+/** The controls, bidi marks, separators and zero-width characters rox's `text::misleads` refuses. */
 const MISLEADS = /[\p{Cc}\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF]/u;
 
-/** Why rox would refuse `name` as an entry, or null when it takes it. */
 export function badName(name: string): string | null {
   if (name === "") return "an empty name";
   if (MISLEADS.test(name)) {
@@ -81,7 +55,6 @@ function byBytes(a: string, b: string): number {
   return x.length - y.length;
 }
 
-/** Every file under `folder`, sorted, refused on anything rox's packer refuses. */
 export async function entriesOf(folder: string): Promise<Entry[]> {
   const out: Entry[] = [];
   await walk(folder, "", out);
@@ -107,9 +80,7 @@ async function walk(dir: string, prefix: string, out: Entry[]) {
     const name = `${prefix}${item.name}`;
     const path = `${dir}/${item.name}`;
 
-    // Deno hands back a name that isn't UTF-8 with U+FFFD in place of the
-    // bytes, which names no file. rox refuses such a name, since it can't
-    // hash the same on every OS.
+    // Deno returns a name that isn't UTF-8 with U+FFFD in place of the bytes. rox refuses such a name.
     if (item.name.includes("\uFFFD") && (await Deno.lstat(path).then(() => false, () => true))) {
       throw new Error(`${name}: not a UTF-8 name`);
     }
@@ -128,31 +99,22 @@ async function walk(dir: string, prefix: string, out: Entry[]) {
   }
 }
 
-/**
- * Why rox would refuse `entries` under the extension of `out`, with the line
- * it gives, or null. Only a .roxr and a .roxp say what they must hold.
- */
 export async function badKind(entries: Entry[], out: string): Promise<string | null> {
   const ext = out.match(/\.([^./\\]+)$/)?.[1]?.toLowerCase() ?? "";
   const kind = KINDS[ext];
   if (kind === undefined) return null;
 
-  // The manifest rox looks for, or failing that the other kind's, read for
-  // what it declares, as rox's `peek` does.
   const other = ext === "roxr" ? KINDS.roxp : KINDS.roxr;
   const named = entries.find((entry) => entry.name === kind.manifest) ??
     entries.find((entry) => entry.name === other.manifest);
   if (named === undefined) return `the package holds no ${kind.manifest}`;
 
-  // A manifest that isn't JSON is taken as the kind its file name says, and
-  // its own checks refuse it later. rox reads a missing or null
-  // `capabilities.renderer` as a plugin.
+  // rox reads a missing or null `capabilities.renderer` as a plugin.
   let declared = named.name === kind.manifest ? kind : other;
   try {
     const document = JSON.parse(await Deno.readTextFile(named.path));
     declared = document?.capabilities?.renderer == null ? KINDS.roxp : KINDS.roxr;
   } catch {
-    // Kept as the file name says.
   }
 
   if (named.name === kind.manifest && declared === kind) return null;
@@ -181,15 +143,12 @@ export function crc32(data: Uint8Array): number {
 const DOS_TIME = 0;
 const DOS_DATE = (0 << 9) | (1 << 5) | 1;
 
-// Made by Unix (3), spec 2.0, so a reader takes the high half of the
-// external attributes as the file's mode.
 const MADE_BY = (3 << 8) | 20;
 const NEEDED = 20;
 const DEFLATED = 8;
 const UTF8_NAME = 1 << 11;
 const REGULAR = 0o100000;
 
-/** The archive's bytes for `entries`, read from disk in the order given. */
 export async function zip(entries: Entry[]): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];
@@ -255,7 +214,6 @@ export async function zip(entries: Entry[]): Promise<Uint8Array> {
   return out;
 }
 
-/** Whether `out` would land inside `folder`. */
 async function inside(out: string, folder: string): Promise<boolean> {
   const parent = out.includes("/") ? out.replace(/\/[^/]*$/, "") || "/" : ".";
   const base = out.replace(/^.*\//, "");
@@ -264,9 +222,7 @@ async function inside(out: string, folder: string): Promise<boolean> {
   return `${dir}/${base}`.startsWith(`${real}/`);
 }
 
-/** Packs `folder` into `out`, written whole or not at all. Answers the entries packed. */
 export async function pack(folder: string, out: string): Promise<Entry[]> {
-  // Written into the folder, the package would change the hash it's packed under.
   if (await inside(out, folder)) {
     throw new Error(`the package can't go inside ${folder.replace(/\/$/, "").replace(/^.*\//, "")}/`);
   }

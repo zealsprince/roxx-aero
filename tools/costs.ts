@@ -1,10 +1,3 @@
-// What each part of the scene costs: packages the scene whole, without each
-// part in turn, and with only the sky, runs each under rox's stand-in host
-// through rox-three's measuring wrapper, and prints a table. One run at a
-// time, since they share the GPU.
-//
-//   deno task costs ../rox/examples/renderers/standin.py [--size 1920x1080] [--seconds 20]
-
 import { parseArgs } from "node:util";
 
 import { command } from "../vendor/rox-three/tools/spawn.ts";

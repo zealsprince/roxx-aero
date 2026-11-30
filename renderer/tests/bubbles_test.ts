@@ -45,7 +45,6 @@ function scene() {
 
 const AWAY: Touch = { at: null, stir: null };
 
-/** Where each bubble's glint shows on the picture, -1 to 1: a point on the bubble. */
 function onPicture(bubbles: Bubbles, camera: THREE.PerspectiveCamera): THREE.Vector3[] {
   const out: THREE.Vector3[] = [];
   for (let i = 0; i < bubbles.object.count; i++) {
@@ -73,7 +72,6 @@ Deno.test("a press pops the bubble under the pointer, and a beat pops a few", ()
   bubbles.onPop = () => pops++;
   bubbles.update(frame, AWAY);
 
-  // Aim at the nearest bubble's glint, which sits on the bubble.
   const glint = bubbles.glintOf(0)!;
   const at = new THREE.Vector3(glint[0], glint[1], glint[2]).project(camera);
   assert(bubbles.popAt({ x: at.x, y: at.y }), "one was there");
@@ -105,7 +103,6 @@ Deno.test("a second click leaves the first click's bubble where it was", () => {
   const { camera, bubbles, frame } = scene();
   bubbles.update(frame, AWAY);
 
-  // High on the sky, where the first one is the highest bubble shown.
   bubbles.blow({ x: -0.4, y: 0.9 });
   bubbles.update(frame, AWAY);
   bubbles.blow({ x: 0.4, y: 0.9 });
@@ -120,7 +117,6 @@ Deno.test("a second click leaves the first click's bubble where it was", () => {
 });
 
 Deno.test("a drag carries the bubbles near its path along with it", () => {
-  // Two of the same scene, one dragged across and one left alone.
   const still = scene();
   const dragged = scene();
   const pointer = { x: -0.6, y: 0 };
@@ -133,7 +129,6 @@ Deno.test("a drag carries the bubbles near its path along with it", () => {
     dragged.bubbles.update(dragged.frame, { at: { ...pointer }, stir: { x: 0.04, y: 0 } });
   }
 
-  // Each bubble by its index, then how much further right the dragged ones went.
   let carried = 0;
   for (let i = 0; i < still.bubbles.object.count; i++) {
     const a = still.bubbles.glintOf(i);

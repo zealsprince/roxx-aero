@@ -1,9 +1,3 @@
-// The lens flare, over everything: ghosts strung along the line from the sun
-// through the picture's centre, each a soft disc with a rainbow fringe, a
-// short star of streaks on the sun itself, and a faint streak across. It
-// brightens with the level and flashes a little on the beat. The moon gets a
-// dim one. Drawn as one quad covering the picture, added on top.
-
 import type * as THREE from "three/webgpu";
 
 import { SUN_UV } from "./sky.ts";
@@ -11,7 +5,6 @@ import type { Frame, Three } from "./types.ts";
 
 type F = THREE.Node<"float">;
 
-/** Each ghost: how far along the line through the centre, how big, how bright. */
 const GHOSTS = [
   [-0.28, 0.035, 0.5],
   [0.42, 0.06, 0.28],
@@ -43,11 +36,9 @@ export class Flare {
     });
     material.blending = three.AdditiveBlending;
 
-    // The quad covers the picture whatever the camera does.
     material.vertexNode = TSL.vec4(TSL.positionGeometry.xy, 0, 1);
 
     material.colorNode = TSL.Fn(() => {
-      // Read where the sky is, so the ghosts stay strung from its sun.
       const uv = TSL.screenUV.sub(0.5).mul(this.#zoom).add(0.5).add(this.#lean);
       const toAspect = (v: THREE.Node<"vec2">) => TSL.vec2(v.x.mul(aspect), v.y);
       const sun = TSL.vec2(SUN_UV.x, SUN_UV.y);
@@ -63,7 +54,6 @@ export class Flare {
         light.addAssign(TSL.vec3(0.7, 0.9, 1).mul(disc).add(hue.mul(fringe).mul(0.6)).mul(bright));
       }
 
-      // A star of six streaks on the sun, and a streak along the horizontal.
       const d = toAspect(uv.sub(sun));
       const r = d.length();
       const angle = TSL.atan(d.y, d.x);

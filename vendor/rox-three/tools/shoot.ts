@@ -1,15 +1,4 @@
-// Makes a visual's previews: each one its manifest declares with a `shot` is
-// drawn by the headless preview at that moment, in that palette and size,
-// with the fake rox playing the built-in piece or the audio file it names,
-// and written where the manifest says, as WebP, PNG or JPEG by its name.
-//
-//   deno task shoot field
-//   deno task shoot path/to/visual.ts [--only NAME] [--quality Q]
-//
-// ffmpeg encodes, the same one the preview makes clips with. A repo that
-// vendors rox-three runs this from its vendored copy. Its task allows any
-// program to run: Deno refuses a scoped --allow-run to a child that keeps
-// LD_LIBRARY_PATH, and the preview needs it for the Vulkan loader.
+// The task allows any program: Deno refuses a scoped --allow-run to a child keeping LD_LIBRARY_PATH, which the preview needs.
 
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -53,8 +42,6 @@ for (const preview of shots) {
   const frames = `frames/shoot/${name.replace(/\.[^.]+$/, "")}`;
   await Deno.remove(frames, { recursive: true }).catch(() => {});
 
-  // The preview draws every frame up to the moment, so the music, the
-  // pointer and any settings have had the time they take.
   const args = [
     "run",
     ...["--allow-read", "--allow-write=frames", "--allow-run=ffmpeg", "--allow-env", "--deny-net"],
@@ -69,16 +56,13 @@ for (const preview of shots) {
     ...(shot.pointer !== undefined ? ["--pointer", shot.pointer] : []),
     ...Object.entries(shot.settings ?? {}).flatMap(([key, value]) => ["--set", `${key}=${value}`]),
   ];
-  // Straight through, loader variables and all: the preview's WebGPU finds
-  // the Vulkan loader on LD_LIBRARY_PATH, which `command` strips.
+  // Straight through: the preview's WebGPU finds the Vulkan loader on LD_LIBRARY_PATH, which `command` strips.
   const drawn = await new Deno.Command(Deno.execPath(), { args, stdout: "piped", stderr: "piped" }).output();
   if (!drawn.success) fail(`${name}: the preview failed:\n${decoder.decode(drawn.stderr)}`);
 
   const ppm = [...Deno.readDirSync(frames)].find((entry) => entry.name.endsWith(".ppm"));
   if (ppm === undefined) fail(`${name}: the preview wrote no frame at ${shot.at} s`);
 
-  // A WebP at this quality keeps a soft scene's gradients without bands at a
-  // tenth of a PNG's size; a PNG is lossless and a JPEG for whoever wants one.
   const format = formatOf(name);
   const encode = format === "webp"
     ? ["-c:v", "libwebp", "-quality", String(quality), "-compression_level", "6"]

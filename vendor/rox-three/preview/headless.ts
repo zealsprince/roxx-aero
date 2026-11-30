@@ -1,10 +1,3 @@
-// Renders a visual with no rox and no window, to numbered PPM frames or
-// straight into a video through ffmpeg. The music comes from an audio file,
-// decoded by ffmpeg into memory, or from a synthetic piece made in code. A
-// fake rox works out the signals and the spectrum rox would send from it.
-//
-//   deno task preview visuals/field.ts [audio file] [options]
-
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import * as THREE from "three/webgpu";
@@ -26,9 +19,7 @@ import { command } from "../tools/spawn.ts";
 
 const RATE = 60;
 const SAMPLE_RATE = 48000;
-/** The synthetic piece plays nothing for its first two seconds, so a visual's rest shows. */
 const SYNTH_SILENCE = 2;
-/** rox keeps sending signals lines for about a second after playback stops, saying so. */
 const SETTLE = 1;
 
 const USAGE = `usage: deno task preview <visual.ts> [audio file] [options]
@@ -122,7 +113,6 @@ if (resizes.length > 0 && options.video !== undefined) {
   fail("--video makes a clip of one size, so it can't follow --resize: write frames instead");
 }
 
-/** `KEY=VALUE` or `KEY=VALUE@S`, read against the declaration, which says what VALUE is. */
 function settingChange(
   part: string,
   declared: readonly Setting[],
@@ -153,7 +143,6 @@ function settingChange(
   return { key, value, frame: when === undefined ? 0 : Math.round(Number(when) * RATE) };
 }
 
-/** The audio as mono samples at SAMPLE_RATE, from `start`, with what came just before it for the first window. */
 async function decode(path: string): Promise<{ samples: Float32Array; offset: number }> {
   const lead = Math.min(start, FFT_SIZE / SAMPLE_RATE);
   const ffmpeg = command("ffmpeg", {
@@ -168,7 +157,6 @@ async function decode(path: string): Promise<{ samples: Float32Array; offset: nu
   const { success, stdout, stderr } = await ffmpeg.output();
   if (!success) fail(`ffmpeg couldn't decode ${path}: ${new TextDecoder().decode(stderr).trim()}`);
 
-  // A copy, so the floats start on a 4-byte boundary.
   const samples = new Float32Array(stdout.slice(0, stdout.length - (stdout.length % 4)).buffer);
   return { samples, offset: Math.round(lead * SAMPLE_RATE) };
 }
@@ -199,7 +187,6 @@ const { renderer, target } = await headlessRenderer(width, height);
 const state = new RoxState(THREE, width, height);
 state.declare(declared);
 
-// The settings at the start are the target's stored ones, in hello.
 const stored: Record<string, SettingValue> = {};
 for (const change of changes.filter((c) => c.frame === 0)) stored[change.key] = change.value;
 state.takeSettings(stored);
@@ -215,7 +202,6 @@ stage.resize(width, height);
 stage.render();
 const readback = new Readback(renderer, target);
 
-// Where frames go: PPM files, or ffmpeg's stdin.
 await Deno.mkdir(out, { recursive: true });
 let video: { child: Deno.ChildProcess; writer: WritableStreamDefaultWriter<Uint8Array> } | null = null;
 if (options.video !== undefined) {
@@ -284,9 +270,6 @@ const began = performance.now();
 for (let i = 0; i < total; i++) {
   const t = i / RATE;
 
-  // rox sends signals only while music plays, then for about a second after
-  // it stops, saying so. The synthetic piece's silent start stands in for
-  // nothing playing, and --stop for a pause.
   const begun = audioPath !== undefined || start + t >= SYNTH_SILENCE;
   const playing = begun && t < stopAt;
   const settling = begun && !playing && t < stopAt + SETTLE;
@@ -310,7 +293,6 @@ for (let i = 0; i < total; i++) {
   }
   if (cover !== null && Math.abs(t - Number(options["cover-at"])) < dt / 2) state.cover(cover);
 
-  // A size line: the frames in flight are kept at the size they were drawn.
   for (const change of resizes) {
     if (change.frame !== i) continue;
     const [w, h] = change.size;
@@ -322,7 +304,6 @@ for (let i = 0; i < total; i++) {
     scene.resize?.(state.rox);
   }
 
-  // A settings line carries the whole set, the changed key with the rest.
   const now = changes.filter((c) => c.frame === i && i > 0);
   if (now.length > 0) {
     state.takeSettings({ ...state.rox.settings, ...Object.fromEntries(now.map((c) => [c.key, c.value])) });
@@ -330,8 +311,6 @@ for (let i = 0; i < total; i++) {
     if (changed.length > 0) scene.settings?.(state.rox, changed);
   }
 
-  // The visual's update and three's draw, the main thread's work under the
-  // host but for the copy into the slot.
   const before = performance.now();
   state.step(dt);
   stage.update(state.rox, dt);

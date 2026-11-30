@@ -1,15 +1,3 @@
-// A test piece made in code, for previewing against music with real
-// dynamics without anyone's library: a rest, a pad, a melody of separate
-// notes climbing through five octaves so each one lands in its own part of
-// the spectrum, then a groove with a kick, hats and a bass under the melody,
-// a breakdown, and a loud, clipped master at the end where a band would pin.
-//
-//   deno task tones                  writes .cache/tones.flac
-//   deno task tones out.mp3 --cover 3fb8ff --seconds 20 --from 14
-//
-// The raw samples go to ffmpeg, which encodes them, with a cover of one
-// colour when one is asked for, as rox's library reads one from a file.
-
 import { parseArgs } from "node:util";
 
 import { command } from "../vendor/rox-three/tools/spawn.ts";
@@ -17,7 +5,6 @@ import { command } from "../vendor/rox-three/tools/spawn.ts";
 const RATE = 48000;
 const BPM = 120;
 
-/** The piece's sections, in seconds. */
 export const SECTIONS = {
   rest: [0, 2],
   pad: [2, 6],
@@ -28,7 +15,6 @@ export const SECTIONS = {
 } as const;
 export const LENGTH = 44;
 
-/** C major arpeggios from C2 up to C7 and back, a note every quarter second. */
 function melodyNote(t: number): { hz: number; since: number } {
   const steps = [0, 4, 7];
   const up: number[] = [];
@@ -64,12 +50,9 @@ export function piece(seconds = LENGTH, from = 0): Float32Array {
 
     let sample = 0;
 
-    // The pad: four soft sines, swelling slowly, under everything.
     const swell = 0.6 + 0.4 * Math.sin(t * 0.5);
     sample += chord.reduce((sum, f) => sum + Math.sin(2 * Math.PI * f * t), 0) * 0.025 * swell;
 
-    // The melody: a sine with a touch of its octave, each note struck and
-    // let go well before the next, so they read as separate events.
     if (t >= SECTIONS.melody[0]) {
       const { hz, since } = melodyNote(t - SECTIONS.melody[0]);
       const envelope = Math.min(since / 0.005, 1) * Math.exp(-since * 9);
@@ -81,23 +64,18 @@ export function piece(seconds = LENGTH, from = 0): Float32Array {
       const inBeat = (t - SECTIONS.groove[0]) % beat;
       const inHalf = (t - SECTIONS.groove[0] + beat / 2) % beat;
 
-      // The kick: a sine falling from 150 to 48 Hz under a fast decay.
       const phase = 2 * Math.PI * (48 * inBeat + (102 / 30) * (1 - Math.exp(-inBeat * 30)));
       sample += Math.sin(phase) * Math.exp(-inBeat * 10) * 0.7;
 
-      // The bass, ducked by the kick.
       const bar = Math.floor((t - SECTIONS.groove[0]) / (4 * beat));
       const note = [65.4, 65.4, 87.3, 98][bar % 4];
       sample += Math.sin(2 * Math.PI * note * t) * 0.12 * (1 - Math.exp(-inBeat * 8));
 
-      // Hats on the off-beats: noise, high-passed by differencing.
       const hiss = random();
       sample += (hiss - hatState) * 0.1 * Math.exp(-inHalf * 50);
       hatState = hiss;
     }
 
-    // The loud master: driven hard into a soft clip, the way a loud record
-    // holds its bass near the top.
     if (inside(t, SECTIONS.loud)) sample = Math.tanh(sample * 3.5) * 0.95;
 
     out[i] = Math.max(-1, Math.min(1, sample));

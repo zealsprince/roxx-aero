@@ -1,30 +1,3 @@
-"""Runs a renderer under rox's own stand-in host and measures what it costs.
-
-rox ships the stand-in, examples/renderers/standin.py in its repository: it
-lends the mappings, writes rox's lines and checks every frame the way rox
-would. It reports nothing about the renderer's own CPU or memory, so this
-runs it unchanged, samples the renderer's process from /proc while it does,
-and prints one JSON report: the stand-in's own, with the renderer's CPU while
-drawing and while paused, its RSS over the run, and the frame rate and main
-thread time from the host's timing lines. With the stand-in's --resize it
-also reports what each resize cost the host and whether its textures and
-readback buffers stayed put, and with --set whether the change got through.
-
-    python3 tools/measure.py --standin ../rox/examples/renderers/standin.py \\
-        --seconds 30 --spectrum --palette dist/rox-three-field
-    python3 tools/measure.py --standin ../rox/examples/renderers/standin.py \\
-        --seconds 60 --size 1280x720 --frames 1920x1080 --resize 640x360,1920x1080 \\
-        --set count=8@30 dist/rox-three-bubbles
-
-Every argument but --standin goes to the stand-in. ROX_STANDIN can name it
-instead. After `--`, tools/drive.py can stand between the stand-in and the
-renderer to send what the stand-in doesn't: this measures the innermost
-process. A package whose manifest says `resizes` is sent the --resize sizes;
-after `--` the stand-in needs --resizes for that. --set is the stand-in's
-own: KEY=VALUE@SECONDS, a setting changed at that time. Linux only, since it
-reads /proc.
-"""
-
 import json
 import os
 import re
@@ -37,8 +10,7 @@ import time
 TICK = os.sysconf("SC_CLK_TCK")
 SAMPLE_EVERY = 0.1
 
-# The stand-in's script, as fractions of --seconds (`Drive` and `run` in
-# standin.py): music from 12% to 90%, a pause at 60% for half a second.
+# The stand-in's script as fractions of --seconds (`Drive` and `run` in standin.py).
 PLAY_FROM, PAUSE_AT, PAUSE_FOR, STOP_AT = 0.12, 0.6, 0.5, 0.9
 
 HOST_LINE = re.compile(r"\(([\d.]+) fps\).*main thread ([\d.]+) ms \(worst ([\d.]+)\)")
@@ -47,7 +19,6 @@ HOST_RESIZE = re.compile(r"drawing at (\d+x\d+): ([\d.]+) ms to resize, ([\d.]+)
 
 
 def stats(pid):
-    """CPU seconds and RSS in MB of the process, every thread included."""
     with open(f"/proc/{pid}/stat") as f:
         fields = f.read().rsplit(")", 1)[1].split()
     cpu = (int(fields[11]) + int(fields[12])) / TICK
@@ -66,8 +37,6 @@ def child_of(pid):
 
 
 def leaf_of(pid):
-    """The renderer: the stand-in's child, or the innermost under it when
-    something sits between them, as tools/drive.py does."""
     found = child_of(pid)
     while found is not None:
         inner = child_of(found)
@@ -108,7 +77,6 @@ def main():
     host_resizes = []
 
     def read_stderr():
-        # The renderer's stderr comes through the stand-in as `renderer: ...`.
         for raw in process.stderr:
             line = raw.decode("utf-8", "replace").rstrip("\n")
             print(line, file=sys.stderr)
@@ -140,8 +108,6 @@ def main():
     report = json.loads(process.stdout.read().decode().strip().splitlines()[-1])
     reader.join(timeout=1)
 
-    # Drawing: from a little after the music starts to just before the pause.
-    # Paused: inside the stand-in's half second, past the host's own drain.
     pause = seconds * PAUSE_AT
     running = [s for s in samples if seconds * PLAY_FROM + 1 <= s[0]]
     rss = [s[2] for s in running]
@@ -157,8 +123,6 @@ def main():
         "host_fps": [v[0] for v in host_lines],
         "host_main_thread_ms": round(statistics.mean(v[1] for v in host_lines), 2) if host_lines else None,
         "host_main_thread_worst_ms": max(v[2] for v in host_lines) if host_lines else None,
-        # Each timing line's V8 heap, three's live textures and the readback
-        # buffers' size: flat across resizes is no leak.
         "host_heap_mb": [v[0] for v in host_gpu],
         "host_textures": [v[1] for v in host_gpu],
         "host_readback_mb": [v[2] for v in host_gpu],

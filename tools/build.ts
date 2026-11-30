@@ -1,13 +1,3 @@
-// Builds Aero's two files into dist/: the look as Aero.roxw and its renderer
-// as roxr-aero.roxr, with their sha256 sums in dist/SHA256SUMS.
-//
-//   deno task build              both
-//   deno task build renderer     only the renderer, as dist/roxr-aero/ and its .roxr
-//   deno task build look         only the look
-//
-// The renderer's version is deno.json's `version`; the look's is VERSION in
-// look/aero_workspace.py.
-
 import { entriesOf, pack } from "../vendor/rox-three/tools/pack.ts";
 import { command } from "../vendor/rox-three/tools/spawn.ts";
 
@@ -54,18 +44,14 @@ if (only !== "look") {
 }
 
 if (only !== "renderer") {
-  // Staged under .cache, so the folder that's packed holds only what the script wrote.
   const staged = `.cache/${LOOK}`;
   await run("python3", ["look/aero_workspace.py", staged], { PYTHONDONTWRITEBYTECODE: "1" });
 
-  // The archive keeps each file's mode, so it's set here rather than left to
-  // the umask of whoever builds it.
   for (const entry of await entriesOf(staged)) await Deno.chmod(entry.path, 0o644);
   await pack(staged, `dist/${LOOK}.roxw`);
   built.push(`${LOOK}.roxw`);
 }
 
-// A sum for every package in dist/, so a partial build keeps the other's line.
 const sums: string[] = [];
 for (const file of [`${LOOK}.roxw`, `${ID}.roxr`]) {
   const path = `dist/${file}`;

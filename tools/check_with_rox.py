@@ -1,26 +1,7 @@
 #!/usr/bin/env python3
-"""Runs dist/Aero.roxw and dist/roxr-aero.roxr through rox's own readers,
-and checks the vendored packer packs a folder the way rox's packer does.
+"""usage: python3 tools/check_with_rox.py <roxctl> <data dir of a running rox>
 
-    python3 tools/check_with_rox.py <roxctl> <data dir of a running rox>
-
-It needs a rox running on a scratch data dir, such as one started with
-`rox --fresh`, and talks to it only through roxctl. Into that data dir it:
-
-1. copies dist/roxr-aero/ under renderers/, has rox pack it with
-   `roxctl renderer pack`, compares rox's archive with dist/roxr-aero.roxr
-   entry for entry and by the hash rox approves a renderer under, then takes
-   the folder out again;
-2. installs dist/roxr-aero.roxr with `roxctl renderer install`, which reads
-   it under rox's archive rules and lists it switched off;
-3. imports dist/Aero.roxw with `roxctl workspace import`, which reads it under
-   the same rules, checks every file against its table and stores a copy rox
-   packs itself, and compares that copy with the file entry for entry, the
-   manifest by what it says, since rox writes it in its own form. rox offers
-   the look for applying in its window; nothing here applies it.
-
-The compressed bytes differ, since rox and Deno deflate with different
-libraries. Everything rox reads out of the archives has to match.
+It needs a rox running on a scratch data dir, such as one started with `rox --fresh`.
 """
 
 import hashlib
@@ -52,7 +33,6 @@ def roxctl(*args):
 
 
 def entries(path):
-    """What a reader takes out of an archive: names in order, bytes, modes, times."""
     with zipfile.ZipFile(path) as archive:
         return [
             (info.filename, archive.read(info), (info.external_attr >> 16) & 0o777, info.date_time,
@@ -77,8 +57,6 @@ def folder_hash(path):
 
 
 def within(ours, theirs, at="workspace.json"):
-    """Every value `ours` gives, `theirs` gives the same. rox's copy may add
-    the defaults it fills in and its schema link, nothing else."""
     if isinstance(ours, dict) and isinstance(theirs, dict):
         for key, value in ours.items():
             if key not in theirs:
@@ -92,8 +70,6 @@ def within(ours, theirs, at="workspace.json"):
 
 
 def same_entries(ours, theirs, what, manifest=None):
-    """The same entries, byte for byte, save `manifest`, which rox writes in
-    its own form and is compared by what it says."""
     a, b = entries(ours), entries(theirs)
     if [e[0] for e in a] != [e[0] for e in b]:
         fail(f"{what}: the entries differ: {[e[0] for e in a]} against rox's {[e[0] for e in b]}")
@@ -123,7 +99,6 @@ def main():
     if os.path.exists(folder) or os.path.exists(package):
         fail(f"{ID} is already in {renderers}: use a scratch data dir")
 
-    # 1. rox's packer on the same folder.
     scratch = os.path.join(DATA, "check-with-rox")
     os.makedirs(scratch, exist_ok=True)
     packed = os.path.join(scratch, f"{ID}.roxr")
@@ -142,13 +117,11 @@ def main():
         fail("the folder hash differs from rox's")
     print(f"{ID}.roxr: folder hash {folder_hash(roxr)}, the same as rox's")
 
-    # 2. rox's reader on the package.
     installed = roxctl("renderer", "install", roxr)
     if installed.get("id") != ID:
         fail(f"rox installed {installed}")
     print(f"{ID}.roxr: rox installed it as {installed['id']}, switched off")
 
-    # 3. rox's reader on the look, and the copy it packs itself.
     imported = roxctl("workspace", "import", roxw)
     name = imported.get("name")
     stored = os.path.join(DATA, "workspaces", f"{name}.roxw")

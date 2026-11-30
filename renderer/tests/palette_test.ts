@@ -31,17 +31,14 @@ Deno.test("the schemes are the look's colours, every one a hex colour", () => {
 });
 
 Deno.test("rox's amber accent leaves the aurora its own colours, and a cool accent leans it", () => {
-  // #ffb300, rox's default accent, is at 42 degrees.
   assertEquals(auroraLean(42, 1), 0);
   assertEquals(auroraLean(200, 1), ACCENT_LEAN);
   assertEquals(auroraLean(280, 0.8), ACCENT_LEAN);
 
-  // A hue just past the range leans it a little, and grey hardly at all.
   const edge = auroraLean(310, 1);
   assert(edge > 0 && edge < ACCENT_LEAN, `${edge}`);
   assert(auroraLean(200, 0.05) < ACCENT_LEAN * 0.2, "grey");
 
-  // Red is as far from the range as yellow is, around the circle.
   assertEquals(auroraLean(0, 1), 0);
   assertEquals(auroraLean(350, 1), 0);
 });

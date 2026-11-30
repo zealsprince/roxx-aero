@@ -1,16 +1,3 @@
-// Lays out a visual as a rox renderer in dist/<id>/: renderer.json, a
-// launcher in bin/, and the host, the visual and three bundled into one
-// file, so nothing is fetched when rox starts it. Then packs that folder as
-// dist/<id>.roxr, the file rox installs, the same bytes on every run.
-//
-//   deno task package field
-//   deno run ... tools/package.ts path/to/visual.ts --id my-visual
-//
-// Paths are the working folder's, so a repo that vendors rox-three runs this
-// file from its vendored copy and gets its own dist/ and .cache/, bundled
-// through its own deno.json. The version is `--version`, or else the
-// `version` in that deno.json.
-
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
@@ -57,7 +44,6 @@ if (typeof version !== "string" || version === "") {
   Deno.exit(2);
 }
 
-// A bare name is a file in visuals/, the way this repo's own visuals are packaged.
 const visualPath = await Deno.realPath(given.endsWith(".ts") ? given : `visuals/${given}.ts`);
 const name = visualPath.replace(/^.*\//, "").replace(/\.ts$/, "");
 const id = options.id ?? `rox-three-${name}`;
@@ -72,8 +58,6 @@ if (manifest === undefined) {
   Deno.exit(2);
 }
 
-// rox refuses a bad declaration on its Renderers page, after the package is
-// installed, so it's refused here first with the same reason.
 const bad = badManifest(manifest);
 if (bad !== null) {
   console.error(`${given}: rox would refuse this manifest: ${bad}`);
@@ -84,7 +68,6 @@ const out = `dist/${id}`;
 await Deno.remove(out, { recursive: true }).catch(() => {});
 await Deno.mkdir(`${out}/bin`, { recursive: true });
 
-// The bundle's entry: the visual and its manifest handed to the host.
 const host = new URL("../src/host.ts", import.meta.url).href;
 const entry = `.cache/entry-${id}.ts`;
 await Deno.mkdir(".cache", { recursive: true });
@@ -103,8 +86,7 @@ if (!bundle.success) {
   Deno.exit(1);
 }
 
-// Everything has to be inside the bundle: an import left for run time
-// would be fetched, and the launcher allows no fetch.
+// An import left for run time would be fetched, and the launcher allows no fetch.
 const code = await Deno.readTextFile(`${out}/${BUNDLE}`);
 const outside = code.match(
   /\bfrom\s+["'](?:npm:|jsr:|https?:)[^"']*["']|\bimport\(\s*["'](?:npm:|jsr:|https?:)/,
@@ -114,21 +96,15 @@ if (outside !== null) {
   Deno.exit(1);
 }
 
-// rox runs a script entry as `<interpreter> <path>` from the package's
-// folder, finding the interpreter in the package's bin/ first. Deno's
-// permissions here: FFI for mmap, which can do anything this user can, so
-// they're no sandbox; reading this folder; the ROX_ variables; no network.
+// FFI can do anything this user can, so these Deno permissions are no sandbox.
 const launcher = `#!/bin/sh
-# Starts the rox-three host for rox: rox runs this from the package's folder
-# with the full path of ${BUNDLE}. Everything it runs is in that one file,
-# so it fetches nothing and is denied the network.
+# Everything it runs is in ${BUNDLE}, so it's denied the network.
 here=$(cd "$(dirname "$0")/.." && pwd)
 
 if [ "$1" = "--version" ]; then
   exec deno --version
 fi
 
-# rox hands over the script's full path. A relative one is the package's.
 script=\${1:-${BUNDLE}}
 case "$script" in
   /*) ;;
@@ -147,8 +123,6 @@ exec deno run \\
 `;
 await Deno.writeTextFile(`${out}/bin/${LAUNCHER}`, launcher);
 
-// Each preview is read from beside the visual and checked as rox's packer
-// checks it, then copied under the name renderer.json gives it.
 const pictures: { name: string; line: string }[] = [];
 for (const preview of manifest.previews ?? []) {
   const from = new URL(preview.file, pathToFileURL(visualPath));
@@ -185,8 +159,6 @@ const renderer = rendererJson({
 });
 await Deno.writeTextFile(`${out}/${MANIFEST}`, JSON.stringify(renderer, null, 2) + "\n");
 
-// The archive keeps each file's mode, so they're set here rather than left
-// to the umask of whoever builds it: only the launcher runs.
 for (const file of [MANIFEST, BUNDLE, ...pictures.map((picture) => picture.name)]) {
   await Deno.chmod(`${out}/${file}`, 0o644);
 }

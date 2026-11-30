@@ -1,11 +1,3 @@
-// A few glass orbs, solid balls of glass among the bubbles. Each one is a
-// lens: what's behind it shows through upside down and magnified, so the
-// shader asks the sky for the picture at the point the refraction bends
-// toward, rather than drawing the scene twice. On top go the world mirrored
-// at the rim, the sun's glint, a soft window, the bright caustic a ball of
-// glass focuses on its far side, and a faint film. The bass swells the
-// largest, and they drift slowly whatever plays.
-
 import type * as THREE from "three/webgpu";
 
 import { orbReachAt, orbScaleAt } from "./compose.ts";
@@ -13,7 +5,6 @@ import type { Glass } from "./glass.ts";
 import type { Sky } from "./sky.ts";
 import type { Frame, Three } from "./types.ts";
 
-/** Each orb's place, as fractions of the picture's half width and height at its depth, its depth and its size. */
 const ORBS = [
   { x: -0.55, y: -0.32, z: -0.5, radius: 1.05, drift: 0.11 },
   { x: 0.62, y: 0.18, z: -3.5, radius: 0.85, drift: 0.08 },
@@ -41,15 +32,11 @@ export class Orbs {
         const facing = TSL.max(n.z, 0);
         const q = n.xy;
 
-        // Through the ball: the picture behind, turned over and magnified,
-        // a little more at the rim, as a ball lens bends it.
         // The picture's y runs down and the normal's up, hence the turn.
         const onPicture = TSL.vec2(q.x, q.y.negate());
         const bend = onPicture.mul(radius).mul(TSL.float(1.7).add(TSL.float(1).sub(facing).mul(0.6)));
         const through = sky.at(sky.view(TSL.screenUV).sub(bend)).mul(TSL.vec3(0.92, 1, 1.02));
 
-        // The rim: the world mirrored, a dark line where the glass turns
-        // edge on, and a film's colour, lightly.
         const fresnel = TSL.pow(TSL.float(1).sub(facing), 3);
         const reflected = TSL.vec3(
           q.x.mul(facing).mul(2),
@@ -59,8 +46,6 @@ export class Orbs {
         const edge = TSL.smoothstep(0.15, 0.0, facing);
         const film = glass.film(TSL.float(1).sub(facing).mul(1.3).add(g.time.mul(0.03)));
 
-        // Light: the sun's sharp glint up and to the left, a soft window
-        // there too, and the caustic low on the far side.
         const sun = TSL.pow(TSL.max(reflected.dot(g.sunDirection), 0), 260).mul(g.sunPeak);
         const window = q.sub(TSL.vec2(-0.34, 0.42)).div(TSL.vec2(0.3, 0.2));
         const soft = TSL.exp(window.dot(window).negate()).mul(0.6);
@@ -73,7 +58,7 @@ export class Orbs {
           .add(film.mul(fresnel).mul(0.25))
           .add(g.glow.mul(caustic))
           .add(TSL.vec3(1, 1, 1).mul(sun.add(soft).add(arc)));
-        // At night the glass keeps more of its light, or it reads as a hole.
+
         const lift = glass.env(TSL.vec3(q.x, q.y.add(0.5), facing).normalize()).mul(g.night).mul(0.18);
         return TSL.mix(
           glassColour.add(lift),
@@ -97,7 +82,6 @@ export class Orbs {
       const h = tan * (10 - orb.z);
       const w = h * camera.aspect;
 
-      // A tall narrow picture pulls them in toward the middle.
       const reach = orbReachAt(camera.aspect);
       const bob = Math.sin(f.elapsed * orb.drift * 3 + i * 2.1);
       mesh.position.set(
@@ -110,7 +94,6 @@ export class Orbs {
       const radius = orb.radius * swell * orbScaleAt(camera.aspect);
       mesh.scale.setScalar(radius);
 
-      // How big it shows, in picture units across and down, for the lens.
       const across = radius / (h * 2);
       this.#radii[i].value.set(across / camera.aspect, across);
     });
