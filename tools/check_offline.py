@@ -11,7 +11,7 @@ import sys
 import tempfile
 import zipfile
 
-ID = "roxr-aero"
+ID = "zealsprince-aero"
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(REPO, "dist")
 OLD_NAME = "This is a renderer. A renderer ships as a .roxr file with a renderer.json manifest."
@@ -36,7 +36,7 @@ def expect(report, what, **wanted):
 
 def main(rox):
     roxr = os.path.join(DIST, f"{ID}.roxr")
-    roxw = os.path.join(DIST, "Aero.roxw")
+    roxw = os.path.join(DIST, "zealsprince-aero.roxw")
     for path in (roxr, roxw):
         if not os.path.isfile(path):
             fail(f"{path} isn't built: deno task build")
@@ -53,9 +53,9 @@ def main(rox):
 
     report, passed = check(rox, roxw)
     if not passed:
-        fail(f"Aero.roxw: rox refused it: {report.get('refused')}")
-    expect(report, "Aero.roxw", ok=True, format="roxw", requires=[ID])
-    print(f"Aero.roxw: a workspace requiring {', '.join(report['requires'])}")
+        fail(f"zealsprince-aero.roxw: rox refused it: {report.get('refused')}")
+    expect(report, "zealsprince-aero.roxw", ok=True, format="roxw", requires=[f"renderer/{ID}"])
+    print(f"zealsprince-aero.roxw: a workspace requiring {', '.join(report['requires'])}")
 
     with tempfile.TemporaryDirectory() as scratch:
         for ext in ("roxr", "roxp"):

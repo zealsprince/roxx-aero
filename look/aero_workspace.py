@@ -18,7 +18,7 @@ CREATED = "2026-11-26"
 UPDATED = "2026-11-28"
 LICENSE = "MIT OR Apache-2.0"
 
-RENDERER = "roxr-aero"
+RENDERER = "zealsprince-aero"
 
 PREVIEWS = [
     ("day.png", "light", "A sunny morning over the hills, with the renderer in the glass screen"),
@@ -740,7 +740,7 @@ def bundle():
             "hide_menubar": True,
             "os_decorations": False,
         },
-        "requires": [RENDERER],
+        "requires": [f"renderer/{RENDERER}"],
     }
 
 

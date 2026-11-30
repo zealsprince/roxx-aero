@@ -46,7 +46,7 @@ if (typeof version !== "string" || version === "") {
 
 const visualPath = await Deno.realPath(given.endsWith(".ts") ? given : `visuals/${given}.ts`);
 const name = visualPath.replace(/^.*\//, "").replace(/\.ts$/, "");
-const id = options.id ?? `rox-three-${name}`;
+const id = options.id ?? `zealsprince-three-${name}`;
 if (!ID.test(id)) {
   console.error(`${id} isn't an id rox takes: lowercase letters, digits and dashes`);
   Deno.exit(2);

@@ -28,7 +28,9 @@ const decoder = new TextDecoder();
 const rows: string[] = [];
 
 for (const [name, without] of variants) {
-  const id = `roxr-aero-${without.length === 0 ? "all" : without.length === ALL.length ? "sky" : without[0]}`;
+  const id = `zealsprince-aero-${
+    without.length === 0 ? "all" : without.length === ALL.length ? "sky" : without[0]
+  }`;
   const entry = `renderer/.cache/${id}.ts`;
   await Deno.mkdir("renderer/.cache", { recursive: true });
   await Deno.writeTextFile(

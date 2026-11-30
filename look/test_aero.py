@@ -72,7 +72,7 @@ class Aero(unittest.TestCase):
         targets = [item for item in self.items if item["content"]["kind"] == "target"]
         self.assertEqual(len(targets), 1)
         self.assertEqual(targets[0]["content"]["owner"], f"plugin:{aw.RENDERER}")
-        self.assertEqual(self.look["requires"], [aw.RENDERER])
+        self.assertEqual(self.look["requires"], [f"renderer/{aw.RENDERER}"])
 
     def test_its_card_names_it_and_its_terms(self):
         meta = self.look["meta"]

@@ -30,16 +30,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           look=$(nix develop --command python3 -c 'import json; print(json.load(open(".cache/Aero/workspace.json"))["meta"]["version"])')
-          renderer=$(nix develop --command python3 -c 'import json; print(json.load(open("dist/roxr-aero/renderer.json"))["version"])')
+          renderer=$(nix develop --command python3 -c 'import json; print(json.load(open("dist/zealsprince-aero/renderer.json"))["version"])')
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
           The Aero look and its renderer for rox, installed separately.
 
-          - Aero.roxw, the look, version $look. Settings > Workspace > Import takes it.
-          - roxr-aero.roxr, the renderer the look's glass screen draws with, package id roxr-aero, version $renderer. Settings > Renderers > Install takes it. It needs Deno 2.8 or later where rox can find it.
+          - zealsprince-aero.roxw, the look, version $look. Settings > Workspace > Import takes it.
+          - zealsprince-aero.roxr, the renderer the look's glass screen draws with, package id zealsprince-aero, version $renderer. Settings > Renderers > Install takes it. It needs Deno 2.8 or later where rox can find it.
 
           SHA256SUMS lists each file's sha256.
           NOTES
           gh release create "$GITHUB_REF_NAME" \
-            dist/Aero.roxw dist/roxr-aero.roxr dist/SHA256SUMS \
+            dist/zealsprince-aero.roxw dist/zealsprince-aero.roxr dist/SHA256SUMS \
             --title "Aero $GITHUB_REF_NAME" \
             --notes-file "$RUNNER_TEMP/notes.md"

@@ -1,8 +1,9 @@
 import { entriesOf, pack } from "../vendor/rox-three/tools/pack.ts";
 import { command } from "../vendor/rox-three/tools/spawn.ts";
 
-const ID = "roxr-aero";
+const ID = "zealsprince-aero";
 const LOOK = "Aero";
+const LOOK_ID = "zealsprince-aero";
 
 const only = Deno.args[0];
 if (only !== undefined && only !== "renderer" && only !== "look") {
@@ -48,12 +49,12 @@ if (only !== "renderer") {
   await run("python3", ["look/aero_workspace.py", staged], { PYTHONDONTWRITEBYTECODE: "1" });
 
   for (const entry of await entriesOf(staged)) await Deno.chmod(entry.path, 0o644);
-  await pack(staged, `dist/${LOOK}.roxw`);
-  built.push(`${LOOK}.roxw`);
+  await pack(staged, `dist/${LOOK_ID}.roxw`);
+  built.push(`${LOOK_ID}.roxw`);
 }
 
 const sums: string[] = [];
-for (const file of [`${LOOK}.roxw`, `${ID}.roxr`]) {
+for (const file of [`${LOOK_ID}.roxw`, `${ID}.roxr`]) {
   const path = `dist/${file}`;
   const size = await Deno.stat(path).then((stat) => stat.size).catch(() => null);
   if (size === null) continue;

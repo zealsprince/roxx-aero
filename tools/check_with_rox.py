@@ -13,7 +13,7 @@ import subprocess
 import sys
 import zipfile
 
-ID = "roxr-aero"
+ID = "zealsprince-aero"
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(REPO, "dist")
 
@@ -84,7 +84,7 @@ def same_entries(ours, theirs, what, manifest=None):
 
 def main():
     roxr = os.path.join(DIST, f"{ID}.roxr")
-    roxw = os.path.join(DIST, "Aero.roxw")
+    roxw = os.path.join(DIST, "zealsprince-aero.roxw")
     for path in (roxr, roxw):
         if not os.path.isfile(path):
             fail(f"{path} isn't built: deno task build")
@@ -127,8 +127,8 @@ def main():
     stored = os.path.join(DATA, "workspaces", f"{name}.roxw")
     if not os.path.isfile(stored):
         fail(f"rox imported {imported} and stored no {stored}")
-    print(f"Aero.roxw: rox imported it as {name!r}")
-    same_entries(roxw, stored, "Aero.roxw against rox's stored copy", manifest="workspace.json")
+    print(f"zealsprince-aero.roxw: rox imported it as {name!r}")
+    same_entries(roxw, stored, "zealsprince-aero.roxw against rox's stored copy", manifest="workspace.json")
 
     shutil.rmtree(scratch)
     print("ok")

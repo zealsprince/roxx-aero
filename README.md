@@ -1,6 +1,6 @@
 # Aero
 
-Aero is a look for [rox](https://github.com/zealsprince/rox), the desktop music player, with the renderer that draws on its glass screen. They ship as two files, installed separately: `Aero.roxw`, the look, and `roxr-aero.roxr`, the renderer.
+Aero is a look for [rox](https://github.com/zealsprince/rox), the desktop music player, with the renderer that draws on its glass screen. They ship as two files, installed separately: `zealsprince-aero.roxw`, the look, and `zealsprince-aero.roxr`, the renderer.
 
 <p>
   <img src="look/previews/day.png" alt="Aero by day" width="49%">
@@ -18,8 +18,8 @@ Aero is a look for [rox](https://github.com/zealsprince/rox), the desktop music 
 
 From rox's Catalog, install the Aero workspace and the Aero renderer. From the files:
 
-1. Settings > Workspace > Import, and pick `Aero.roxw`. Apply it.
-2. Settings > Renderers > Install, and pick `roxr-aero.roxr`. Switch it on from its row.
+1. Settings > Workspace > Import, and pick `zealsprince-aero.roxw`. Apply it.
+2. Settings > Renderers > Install, and pick `zealsprince-aero.roxr`. Switch it on from its row.
 
 Dropping either file on rox's window works too. The renderer also runs on its own in a Renderer panel: press Pick a Renderer and pick Aero.
 
@@ -31,7 +31,7 @@ If rox's log (F12) says "deno: not found", add the folder `dirname $(command -v 
 deno task build
 ```
 
-That writes `dist/Aero.roxw`, `dist/roxr-aero.roxr` and `dist/SHA256SUMS`. `deno task build look` or `deno task build renderer` builds one.
+That writes `dist/zealsprince-aero.roxw`, `dist/zealsprince-aero.roxr` and `dist/SHA256SUMS`. `deno task build look` or `deno task build renderer` builds one.
 
 The look is written by `look/aero_workspace.py`, and its images are drawn by `look/aero_assets.py`. Edit those, not the generated files:
 
