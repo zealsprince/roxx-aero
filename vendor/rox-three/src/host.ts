@@ -20,7 +20,7 @@ import {
   type SpectrumLayout,
   spectrumLayout,
 } from "./layout.ts";
-import { mapCover, mapFrames, mapSpectrum, monotonicNs } from "./platform/map.ts";
+import { lent, mapCover, mapFrames, mapSpectrum, monotonicNs } from "./platform/map.ts";
 import { RoxState } from "./rox.ts";
 import { Stage } from "./stage.ts";
 import type { Manifest, Rox, Visual, VisualScene } from "./visual.ts";
@@ -196,7 +196,7 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
   state.takeSettings(hello.settings);
   state.changedSettings();
 
-  const frames = mapFrameBlock(mapWidth, mapHeight);
+  const frames = mapFrameBlock(mapWidth, mapHeight, hello.handle);
   const writer = new FrameWriter(frames, mapWidth, mapHeight);
   const cover = hello.cover === null ? null : mapCoverBlock(hello.cover);
   const coverPixels = new Uint8Array(COVER_PIXELS);
@@ -367,28 +367,24 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
   Deno.exit(0);
 }
 
-function mapFrameBlock(width: number, height: number): Uint8Array {
-  const fd = Number(Deno.env.get("ROX_FRAMES_FD"));
-  if (!Number.isInteger(fd)) {
-    fail(
-      "no ROX_FRAMES_FD: on Windows rox lends a section handle, which needs MapViewOfFile, and this host can't map one yet",
-    );
-  }
+function mapFrameBlock(width: number, height: number, handle: number): Uint8Array {
+  const at = lent(Deno.env.get("ROX_FRAMES_FD"), handle) ??
+    fail("rox lent no frames: no ROX_FRAMES_FD, or on Windows no handle in hello");
 
-  const block = mapFrames(fd, blockBytes(width, height));
+  const block = mapFrames(at, blockBytes(width, height));
   const bad = badFrameHeader(block, width, height);
   if (bad !== null) fail(bad);
   return block;
 }
 
 function mapCoverBlock(hello: CoverHello): Uint8Array | null {
-  const fd = Number(Deno.env.get("ROX_COVER_FD") ?? hello.fd);
-  if (!Number.isInteger(fd)) {
-    log("hello lends a cover with no fd, so this run has none");
+  const at = lent(Deno.env.get("ROX_COVER_FD") ?? hello.fd, hello.handle);
+  if (at === null) {
+    log("hello lends a cover with no fd or handle, so this run has none");
     return null;
   }
 
-  const block = mapCover(fd, COVER_BYTES);
+  const block = mapCover(at, COVER_BYTES);
   const bad = badCoverHeader(block);
   if (bad !== null) {
     log(`${bad}, so this run has no cover`);
@@ -398,13 +394,13 @@ function mapCoverBlock(hello: CoverHello): Uint8Array | null {
 }
 
 function mapSpectrumBlock(hello: SpectrumHello): { block: Uint8Array; layout: SpectrumLayout } | null {
-  const fd = Number(Deno.env.get("ROX_SPECTRUM_FD") ?? hello.fd);
-  if (!Number.isInteger(fd)) {
-    log("hello lends a spectrum with no fd, so this run reads the pool instead");
+  const at = lent(Deno.env.get("ROX_SPECTRUM_FD") ?? hello.fd, hello.handle);
+  if (at === null) {
+    log("hello lends a spectrum with no fd or handle, so this run reads the pool instead");
     return null;
   }
 
-  const block = mapSpectrum(fd, SPECTRUM_BYTES);
+  const block = mapSpectrum(at, SPECTRUM_BYTES);
   const layout = spectrumLayout(block);
   if (typeof layout === "string") {
     log(`${layout}, so this run reads the pool instead`);

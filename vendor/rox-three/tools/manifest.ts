@@ -5,8 +5,37 @@ import { badPreviews, previewsJson } from "./previews.ts";
 
 export const MANIFEST = "renderer.json";
 export const BUNDLE = "rox-three.js";
-export const LAUNCHER = "rox-three";
 export const RUNTIME = "deno";
+
+/** The ROX_ names the host reads, and all the environment it's granted. */
+export const ENV = [
+  "ROX_RENDER_API",
+  "ROX_FRAMES_WIDTH",
+  "ROX_FRAMES_HEIGHT",
+  "ROX_FRAMES_FD",
+  "ROX_COVER_FD",
+  "ROX_SPECTRUM_FD",
+];
+
+/**
+ * How rox starts the bundle: Deno itself, so it holds the handles rox lends on Windows. rox
+ * starts it in the package's folder, which `--allow-read=.` names. FFI can do anything this
+ * user can, so these permissions are no sandbox.
+ */
+export const RUN_ARGS = [
+  "run",
+  "--cached-only",
+  "--no-remote",
+  "--no-npm",
+  "--no-config",
+  "--no-lock",
+  "--no-prompt",
+  "--deny-net",
+  "--allow-ffi",
+  "--allow-read=.",
+  `--allow-env=${ENV.join(",")}`,
+  "--v8-flags=--expose-gc",
+];
 
 export interface PackageInfo {
   id: string;
@@ -66,7 +95,7 @@ export function rendererJson(
     name: manifest.label,
     version,
     api: 1,
-    entry: { script: { path: BUNDLE, interpreter: LAUNCHER } },
+    entry: { script: { path: BUNDLE, interpreter: RUNTIME, args: RUN_ARGS } },
     programs: [RUNTIME],
     meta: {
       author,

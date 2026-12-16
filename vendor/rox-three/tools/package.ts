@@ -2,20 +2,10 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
 import type { Manifest } from "../src/visual.ts";
-import { badManifest, BUNDLE, LAUNCHER, MANIFEST, rendererJson } from "./manifest.ts";
+import { badManifest, BUNDLE, MANIFEST, rendererJson } from "./manifest.ts";
 import { pack } from "./pack.ts";
 import { checkPicture, packagedName } from "./previews.ts";
 import { command } from "./spawn.ts";
-
-/** The ROX_ names the host reads, and all the environment it's granted. */
-const ENV = [
-  "ROX_RENDER_API",
-  "ROX_FRAMES_WIDTH",
-  "ROX_FRAMES_HEIGHT",
-  "ROX_FRAMES_FD",
-  "ROX_COVER_FD",
-  "ROX_SPECTRUM_FD",
-];
 
 const { values: options, positionals } = parseArgs({
   args: Deno.args,
@@ -66,7 +56,7 @@ if (bad !== null) {
 
 const out = `dist/${id}`;
 await Deno.remove(out, { recursive: true }).catch(() => {});
-await Deno.mkdir(`${out}/bin`, { recursive: true });
+await Deno.mkdir(out, { recursive: true });
 
 const host = new URL("../src/host.ts", import.meta.url).href;
 const entry = `.cache/entry-${id}.ts`;
@@ -95,33 +85,6 @@ if (outside !== null) {
   console.error(`the bundle still imports from outside: ${outside[0]}`);
   Deno.exit(1);
 }
-
-// FFI can do anything this user can, so these Deno permissions are no sandbox.
-const launcher = `#!/bin/sh
-# Everything it runs is in ${BUNDLE}, so it's denied the network.
-here=$(cd "$(dirname "$0")/.." && pwd)
-
-if [ "$1" = "--version" ]; then
-  exec deno --version
-fi
-
-script=\${1:-${BUNDLE}}
-case "$script" in
-  /*) ;;
-  *) script="$here/$script" ;;
-esac
-
-export DENO_NO_UPDATE_CHECK=1
-exec deno run \\
-  --cached-only --no-remote --no-npm --no-config --no-lock --no-prompt \\
-  --deny-net \\
-  --allow-ffi \\
-  --allow-read="$here" \\
-  --allow-env=${ENV.join(",")} \\
-  --v8-flags=--expose-gc \\
-  "$script"
-`;
-await Deno.writeTextFile(`${out}/bin/${LAUNCHER}`, launcher);
 
 const pictures: { name: string; line: string }[] = [];
 for (const preview of manifest.previews ?? []) {
@@ -162,10 +125,9 @@ await Deno.writeTextFile(`${out}/${MANIFEST}`, JSON.stringify(renderer, null, 2)
 for (const file of [MANIFEST, BUNDLE, ...pictures.map((picture) => picture.name)]) {
   await Deno.chmod(`${out}/${file}`, 0o644);
 }
-await Deno.chmod(`${out}/bin/${LAUNCHER}`, 0o755);
 
 const size = (await Deno.stat(`${out}/${BUNDLE}`)).size;
-console.log(`${out}: ${MANIFEST}, bin/${LAUNCHER}, ${BUNDLE} (${(size / 1048576).toFixed(1)} MB)`);
+console.log(`${out}: ${MANIFEST}, ${BUNDLE} (${(size / 1048576).toFixed(1)} MB)`);
 for (const picture of pictures) console.log(`  ${picture.line}`);
 
 const archive = `${out}.roxr`;
