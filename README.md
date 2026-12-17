@@ -11,12 +11,12 @@ Aero is a look for [rox](https://github.com/zealsprince/rox), the desktop music 
 
 - rox.
 - [Deno](https://deno.com) 2.8 or later for the renderer, on rox's PATH or in a folder listed under Program Folders on rox's Renderers settings page.
-- Linux with a Vulkan driver for the renderer. On NixOS the Vulkan loader has to come from the environment rox starts in.
+- A graphics driver for the renderer: Vulkan on Linux, Direct3D 12 on Windows. On NixOS the Vulkan loader has to come from the environment rox starts in.
 - To build: Deno, Python 3 and ffmpeg. `nix develop` gives you all of them.
 
 ## Installing into rox
 
-From rox's Catalog, install the Aero workspace and the Aero renderer. From the files:
+From rox's Add-ons, install the Aero workspace and the Aero renderer. From the files:
 
 1. Settings > Workspace > Import, and pick `zealsprince-aero.roxw`. Apply it.
 2. Settings > Renderers > Install, and pick `zealsprince-aero.roxr`. Switch it on from its row.
@@ -57,7 +57,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The release workflow tests, builds and attaches both files and `SHA256SUMS` to the release. rox's Catalog takes a package only under its own address, so copy the two released files into the Catalog's repository.
+The release workflow tests, builds and attaches both files and `SHA256SUMS` to the release. Add-ons links to the released files and holds them to their size and sha256, so a new release needs its entry in [addons.rox.music](https://github.com/zealsprince/addons.rox.music) updated.
 
 ## Licence
 
