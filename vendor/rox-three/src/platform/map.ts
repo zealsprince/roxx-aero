@@ -57,8 +57,34 @@ function symbols() {
   return libc;
 }
 
+// macOS answers lseek on a shared memory fd with ESPIPE, so the size there comes from fstat.
+// `struct stat` is 144 bytes on both of its architectures, with st_size 96 bytes in. On x86-64 the
+// plain symbol is the old layout with a 32-bit inode.
+const STAT_BYTES = 144;
+const STAT_SIZE_AT = 96;
+
+const DARWIN = {
+  fstat: {
+    name: Deno.build.arch === "x86_64" ? "fstat$INODE64" : "fstat",
+    parameters: ["i32", "buffer"],
+    result: "i32",
+  },
+} as const;
+
+let darwin: Deno.DynamicLibrary<typeof DARWIN>["symbols"] | null = null;
+
 function fileSize(fd: number): number {
-  return Number(symbols().lseek(fd, 0n, SEEK_END));
+  if (Deno.build.os !== "darwin") {
+    return Number(symbols().lseek(fd, 0n, SEEK_END));
+  }
+
+  darwin ??= Deno.dlopen(os().library, DARWIN).symbols;
+  const stat = new Uint8Array(STAT_BYTES);
+  if (darwin.fstat(fd, stat) !== 0) {
+    return -1;
+  }
+
+  return Number(new DataView(stat.buffer).getBigInt64(STAT_SIZE_AT, true));
 }
 
 function mapFd(fd: number, length: number, writable: boolean): Uint8Array {

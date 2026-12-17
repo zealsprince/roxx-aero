@@ -11,7 +11,7 @@ Aero is a look for [rox](https://github.com/zealsprince/rox), the desktop music 
 
 - rox.
 - [Deno](https://deno.com) 2.8 or later for the renderer, on rox's PATH or in a folder listed under Program Folders on rox's Renderers settings page.
-- A graphics driver for the renderer: Vulkan on Linux, Direct3D 12 on Windows. On NixOS the Vulkan loader has to come from the environment rox starts in.
+- A graphics driver for the renderer: Vulkan on Linux, Metal on macOS, Direct3D 12 on Windows. On NixOS the Vulkan loader has to come from the environment rox starts in.
 - To build: Deno, Python 3 and ffmpeg. `nix develop` gives you all of them.
 
 ## Installing into rox
