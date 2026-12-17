@@ -46,6 +46,7 @@ export type Message =
     settings: Record<string, unknown> | null;
     cover: CoverHello | null;
     spectrum: SpectrumHello | null;
+    maxFps: number | null;
   }
   | { type: "size"; width: number; height: number }
   | { type: "settings"; values: Record<string, unknown> }
@@ -63,6 +64,7 @@ export type Message =
   | { type: "palette"; palette: PaletteLine }
   | { type: "cover"; seq: number | null }
   | { type: "pause"; paused: boolean }
+  | { type: "maxFps"; fps: number | null }
   | { type: "unknown" };
 
 type Json = Record<string, unknown>;
@@ -82,6 +84,12 @@ function size(value: unknown): Size | null {
   return width !== null && height !== null && Number.isInteger(width) && Number.isInteger(height)
     ? { width, height }
     : null;
+}
+
+/** Null for no limit, which is also what a value that isn't a rate means. */
+function limit(value: unknown): number | null {
+  const fps = num(value);
+  return fps !== null && fps > 0 ? fps : null;
 }
 
 export function parse(line: string): Message {
@@ -115,6 +123,7 @@ export function parse(line: string): Message {
       settings: isObject(json.settings) ? json.settings : null,
       cover,
       spectrum,
+      maxFps: limit(json.max_fps),
     };
   }
 
@@ -177,6 +186,8 @@ export function parse(line: string): Message {
   }
 
   if (typeof json.pause === "boolean") return { type: "pause", paused: json.pause };
+
+  if ("max_fps" in json) return { type: "maxFps", fps: limit(json.max_fps) };
 
   return { type: "unknown" };
 }

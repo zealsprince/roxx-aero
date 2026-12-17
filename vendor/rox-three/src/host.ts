@@ -54,6 +54,7 @@ class Inbox {
   hello: Extract<Message, { type: "hello" }> | null = null;
   coverSeq: number | null | undefined = undefined;
   size: Size | null = null;
+  maxFps: number | null = null;
 
   #state: RoxState;
   #wake: (() => void)[] = [];
@@ -82,10 +83,15 @@ class Inbox {
     switch (message.type) {
       case "hello":
         this.hello = message;
+        this.maxFps = message.maxFps;
         break;
 
       case "pause":
         this.paused = message.paused;
+        break;
+
+      case "maxFps":
+        this.maxFps = message.fps;
         break;
 
       case "cover":
@@ -360,7 +366,8 @@ export async function run<S>(visual: Visual<S>, manifest?: Manifest): Promise<ne
     if (line !== null) log(line);
 
     n += 1;
-    due = Math.max(due + 1000 / RATE, performance.now());
+    const rate = Math.min(RATE, inbox.maxFps ?? RATE);
+    due = Math.max(due + 1000 / rate, performance.now());
     await sleep(due - performance.now());
   }
 
